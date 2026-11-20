@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\PengaturanSistemController;
 use App\Http\Controllers\Api\PresensiController;
 use App\Http\Controllers\Api\RencanaBulananController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\TukinController;
+use App\Http\Controllers\Api\ExportLaporanController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +36,9 @@ Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
 
     Route::get('/pengaturan-sistem', [PengaturanSistemController::class, 'show']);
     Route::put('/pengaturan-sistem', [PengaturanSistemController::class, 'update']);
+
+    Route::post('/tukin/lock', [TukinController::class, 'lock']);
+    Route::delete('/tukin/unlock', [TukinController::class, 'unlock']);
 });
 
 // Khusus Lurah (DP-09 Create Feedback & Intervensi)
@@ -46,6 +51,10 @@ Route::middleware(['auth:sanctum', 'role:lurah'])->group(function () {
 Route::middleware(['auth:sanctum', 'role:lurah,admin'])->group(function () {
     Route::get('/monitoring/bulanan', [DashboardMonitoringController::class, 'index']);
     Route::get('/laporan-intervensi', [LaporanIntervensiController::class, 'show']);
+    Route::get('/tukin/preview', [TukinController::class, 'preview']);
+    Route::get('/export/tukin', [ExportLaporanController::class, 'tukin']);
+    Route::get('/export/presensi', [ExportLaporanController::class, 'presensi']);
+    Route::get('/export/laporan-harian', [ExportLaporanController::class, 'laporanHarian']);
 });
 
 // Pamong & Lurah (DP-04, DP-05, DP-07)
@@ -74,4 +83,6 @@ Route::middleware(['auth:sanctum', 'role:pamong,lurah,admin'])->group(function (
     Route::get('/laporan-harian/{laporanHarian}/bukti', [LaporanHarianController::class, 'bukti']);
 
     Route::get('/feedback', [FeedbackController::class, 'index']);
+
+    Route::get('/tukin', [TukinController::class, 'index']);
 });

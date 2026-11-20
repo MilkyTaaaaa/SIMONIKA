@@ -116,7 +116,7 @@ class DashboardMonitoringController extends Controller
                 'rata_rata_kinerja' => (int) round($rekapPamong->avg('persentase_kinerja') ?? 0),
                 'pamong_perlu_pembinaan' => $rekapPamong->where('perlu_pembinaan', true)->count(),
                 'total_feedback_lurah_bulan_ini' => $totalFeedbackLurah,
-                'target_minimal_feedback_lurah' => 5,
+                'target_minimal_feedback_lurah' => $pengaturan ? (int) $pengaturan->min_feedback_lurah_per_bulan : 5,
                 'sudah_buat_laporan_intervensi' => $sudahIntervensi,
             ],
             'data' => $rekapPamong,
