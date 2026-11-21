@@ -3,11 +3,41 @@ import { API_BASE_URL } from '../config/api.js';
 const TOKEN_KEY = 'simonika_token';
 let unauthorizedHandler = null;
 
-// Hanya token sesi yang disimpan (sessionStorage). Password TIDAK PERNAH disimpan.
+// Token sesi disimpan pada localStorage atau sessionStorage sesuai preferensi "Ingat Sesi".
 export const tokenStore = {
-  get: () => sessionStorage.getItem(TOKEN_KEY),
-  set: (t) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY)),
-  clear: () => sessionStorage.removeItem(TOKEN_KEY),
+  get: () => {
+    try {
+      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (t, remember = true) => {
+    try {
+      if (!t) {
+        localStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(TOKEN_KEY);
+        return;
+      }
+      if (remember) {
+        localStorage.setItem(TOKEN_KEY, t);
+        sessionStorage.removeItem(TOKEN_KEY);
+      } else {
+        sessionStorage.setItem(TOKEN_KEY, t);
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  },
+  clear: () => {
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+  },
 };
 
 export const setUnauthorizedHandler = (fn) => {
@@ -36,7 +66,9 @@ export const errorMessage = (err) =>
   err instanceof ApiError ? err.message : 'Terjadi kesalahan. Coba lagi.';
 
 export async function request(path, { method = 'GET', body, params, signal } = {}) {
-  const url = new URL(API_BASE_URL.replace(/\/$/, '') + path, window.location.origin);
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const baseUrl = API_BASE_URL.replace(/\/$/, '');
+  const url = new URL(baseUrl + cleanPath, window.location.origin);
   Object.entries(params || {}).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   });

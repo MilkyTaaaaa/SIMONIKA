@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Laravel
+/vendor/
+/.env
+/.env.backup
+/.env.production
+/.phpunit.result.cache
+/public/storage
+

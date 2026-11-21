@@ -1,0 +1,453 @@
+import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import DashboardLayoutAdmin from '../../components/DashboardLayoutAdmin';
+import { Sliders, X, CheckCircle2 } from 'lucide-react';
+import { kinerjaService } from '../../services/kinerjaService';
+import { pengaturanService } from '../../services/pengaturanService';
+import { errorMessage } from '../../services/apiClient';
+import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
+import './admin.css';
+
+const TIER_COLORS = ['#16a34a', '#0284c7', '#008eaa', '#d97706', '#dc2626'];
+const TIER_BADGES = ['badge-status-green', 'badge-status-teal', 'badge-status-blue', 'badge-status-amber', 'badge-status-red'];
+
+function TukinAdmin() {
+    const [search, setSearch] = useState('');
+    const [modalOpen, setModalOpen] = useState(false);
+    const [bobotPresensi, setBobotPresensi] = useState(30);
+    const [bobotKinerja, setBobotKinerja] = useState(70);
+    const [tiers, setTiers] = useState([]);
+    const [rows, setRows] = useState([]);
+    const [periodeLabel, setPeriodeLabel] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [toast, setToast] = useState(null);
+
+    const showToast = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast(null), 4000);
+    };
+
+    const loadData = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await kinerjaService.getTukin();
+            setRows(res?.data ?? []);
+            setPeriodeLabel(res?.periodeLabel || '');
+            if (res?.konfigurasi) {
+                setBobotPresensi(res.konfigurasi.bobot_presensi ?? 30);
+                setBobotKinerja(res.konfigurasi.bobot_kinerja ?? 70);
+                setTiers(res.konfigurasi.tukin_tiers ?? []);
+            }
+        } catch (err) {
+            setError(err);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    const totalBobot = Number(bobotPresensi) + Number(bobotKinerja);
+
+    const handleSaveConfig = async (e) => {
+        e.preventDefault();
+        if (totalBobot !== 100) return;
+        setSubmitting(true);
+        try {
+            await pengaturanService.updatePengaturan({
+                bobot_presensi: Number(bobotPresensi),
+                bobot_kinerja: Number(bobotKinerja),
+                tukin_tiers: tiers,
+            });
+            setModalOpen(false);
+            showToast('Konfigurasi bobot dan aturan konversi TUKIN berhasil disimpan ke database.');
+            await loadData();
+        } catch (err) {
+            showToast(errorMessage(err));
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const filtered = rows.filter(t =>
+        (t.nama || '').toLowerCase().includes(search.toLowerCase()) ||
+        (t.jabatan || '').toLowerCase().includes(search.toLowerCase())
+    );
+
+    const itemsPerPage = 8;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+    const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+    const formatTierRange = (t) => (t.max >= 100 ? `≥ ${t.min}%` : `${t.min}–${t.max}%`);
+
+    return (
+        <DashboardLayoutAdmin>
+            <div className="admin-page-container">
+                {toast && (
+                    <div className="admin-custom-toast" role="status">
+                        <CheckCircle2 size={20} color="#ffffff" />
+                        <div>
+                            <p style={{ margin: '0 0 2px 0', fontWeight: 700, fontSize: '13.5px' }}>Informasi</p>
+                            <p style={{ margin: 0, fontSize: '12px', opacity: 0.9 }}>{toast}</p>
+                        </div>
+                        <button
+                            type="button"
+                            style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', marginLeft: 'auto' }}
+                            onClick={() => setToast(null)}
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                )}
+
+                <div className="admin-header-card">
+                    <div>
+                        <h1 className="admin-header-title">Kalkulasi TUKIN &amp; Evaluasi SOTK</h1>
+                        <p className="admin-header-subtitle">
+                            Komponen TUKIN Pamong: Bobot {bobotPresensi}% Presensi + {bobotKinerja}% Capaian Kinerja SOTK ({periodeLabel || 'Periode Berjalan'}).
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="btn-teal"
+                        onClick={() => setModalOpen(true)}
+                    >
+                        <Sliders size={16} />
+                        <span>Atur Bobot TUKIN</span>
+                    </button>
+                </div>
+
+                {loading && <LoadingState label="Memuat kalkulasi TUKIN..." />}
+                {error && <ErrorState error={error} onRetry={loadData} />}
+
+                {!loading && !error && (
+                    <>
+                        <div className="admin-grid-2">
+                            <div className="admin-section-card" style={{ gap: '14px' }}>
+                                <div>
+                                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#008eaa', letterSpacing: '0.05em' }}>
+                                        REGULASI PERATURAN KALURAHAN HARGOMULYO
+                                    </span>
+                                    <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a', margin: '4px 0 0 0' }}>
+                                        Rumus Resmi Pamong &amp; Dukuh
+                                    </h3>
+                                </div>
+
+                                <div style={{ background: '#f0f7fb', border: '1px solid #d0e7f5', borderRadius: '12px', padding: '14px 18px' }}>
+                                    <p style={{ fontSize: '14px', fontWeight: 700, color: '#008eaa', margin: 0 }}>
+                                        Skor TUKIN = {bobotPresensi}% Presensi + {bobotKinerja}% Kinerja
+                                    </p>
+                                    <p style={{ fontSize: '12px', color: '#475569', margin: '6px 0 0 0', lineHeight: 1.45 }}>
+                                        Skor akhir dihitung secara objektif dalam persentase absolut 0–100%. Pagu diatur per aparatur pada Data Master.
+                                    </p>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+                                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
+                                        <span style={{ fontSize: '11px', color: '#64748b' }}>Bobot Presensi</span>
+                                        <h4 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: '4px 0 0 0' }}>{bobotPresensi}%</h4>
+                                    </div>
+                                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
+                                        <span style={{ fontSize: '11px', color: '#64748b' }}>Bobot Kinerja</span>
+                                        <h4 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: '4px 0 0 0' }}>{bobotKinerja}%</h4>
+                                    </div>
+                                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
+                                        <span style={{ fontSize: '11px', color: '#64748b' }}>Skala Penilaian</span>
+                                        <h4 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: '4px 0 0 0' }}>0 - 100%</h4>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="admin-section-card" style={{ gap: '14px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+                                        Aturan Rentang Skor Kinerja ke Rekomendasi TUKIN
+                                    </h3>
+                                    <span className="badge-status-green" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        <CheckCircle2 size={12} />
+                                        <span>Aktif</span>
+                                    </span>
+                                </div>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
+                                    {tiers.map((t, idx) => {
+                                        const color = TIER_COLORS[idx] || '#475569';
+                                        return (
+                                            <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: idx < tiers.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: color }}></span>
+                                                    {formatTierRange(t)}
+                                                </span>
+                                                <strong style={{ color }}>{t.persen}% TUKIN</strong>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <span style={{ fontSize: '11px', color: '#64748b', marginTop: 'auto' }}>
+                                    Tersimpan di tabel pengaturan_sistem
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="admin-section-card">
+                            <div style={{ width: '300px', maxWidth: '100%' }}>
+                                <input
+                                    type="text"
+                                    className="admin-form-input"
+                                    placeholder="Cari nama pamong atau jabatan SOTK..."
+                                    value={search}
+                                    onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                                />
+                            </div>
+
+                            {filtered.length === 0 ? (
+                                <EmptyState title="Belum ada data pamong" />
+                            ) : (
+                                <>
+                                    <div className="admin-table-container">
+                                        <table className="admin-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>NAMA PAMONG</th>
+                                                    <th>JABATAN</th>
+                                                    <th>SKOR PRESENSI ({bobotPresensi}%)</th>
+                                                    <th>SKOR KINERJA ({bobotKinerja}%)</th>
+                                                    <th>SKOR AKHIR AKUMULASI</th>
+                                                    <th>PAGU &amp; ESTIMASI TUKIN</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {paginated.map((item) => (
+                                                    <tr key={item.userId}>
+                                                        <td style={{ fontWeight: 600 }}>{item.nama}</td>
+                                                        <td>{item.jabatan || '—'}</td>
+                                                        <td>
+                                                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                                <strong style={{ fontSize: '13px' }}>{item.presensiPersen}%</strong>
+                                                                <span style={{ fontSize: '11px', color: '#64748b' }}>Kontribusi: {item.kontribusiPresensi ?? 0}%</span>
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                                <strong style={{ fontSize: '13px' }}>{item.kinerjaPersen}%</strong>
+                                                                <span style={{ fontSize: '11px', color: '#64748b' }}>Kontribusi: {item.kontribusiKinerja ?? 0}%</span>
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                                <strong style={{ fontSize: '14px', color: '#008eaa' }}>{item.skor ?? 0}%</strong>
+                                                                <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>{item.kategori || '—'}</span>
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                                <strong style={{ fontSize: '13px' }}>
+                                                                    {item.tukinNominal !== null && item.tukinNominal !== undefined
+                                                                        ? `Rp ${Number(item.tukinNominal).toLocaleString('id-ID')}`
+                                                                        : (item.paguTukin ? `Rp ${Number(item.paguTukin).toLocaleString('id-ID')}` : '—')}
+                                                                </strong>
+                                                                <span style={{ fontSize: '10.5px', color: '#94a3b8' }}>
+                                                                    {item.paguTukin ? `Pagu: Rp ${Number(item.paguTukin).toLocaleString('id-ID')} (${item.tukinPersen ?? 0}%)` : 'Pagu belum diatur'}
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '12.5px', color: '#64748b', paddingTop: '10px' }}>
+                                        <span>Menampilkan {paginated.length} dari {filtered.length} aparatur terdaftar</span>
+                                        <div style={{ display: 'flex', gap: '6px' }}>
+                                            <button
+                                                className="btn-outline-cancel"
+                                                style={{ padding: '5px 12px', fontSize: '12px' }}
+                                                disabled={currentPage === 1}
+                                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                            >
+                                                Sebelumnya
+                                            </button>
+                                            <button className="btn-teal" style={{ padding: '5px 12px', fontSize: '12px' }}>
+                                                Hal {currentPage} dari {totalPages}
+                                            </button>
+                                            <button
+                                                className="btn-outline-cancel"
+                                                style={{ padding: '5px 12px', fontSize: '12px' }}
+                                                disabled={currentPage >= totalPages}
+                                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                            >
+                                                Berikutnya
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </>
+                )}
+
+                {modalOpen && typeof document !== 'undefined' && createPortal(
+                    <div className="admin-modal-overlay" onClick={() => setModalOpen(false)}>
+                        <div className="admin-modal-dialog" onClick={(e) => e.stopPropagation()}>
+                            <div className="admin-modal-header">
+                                <div>
+                                    <h3 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <Sliders size={18} />
+                                        <span>Atur Bobot TUKIN</span>
+                                    </h3>
+                                    <p className="admin-modal-subtitle">
+                                        Konfigurasi bobot komponen dan aturan konversi tier skor.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="admin-modal-close"
+                                    onClick={() => setModalOpen(false)}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleSaveConfig}>
+                                <div className="admin-modal-body">
+                                    <div>
+                                        <h4 style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', margin: '0 0 12px 0' }}>
+                                            BOBOT KOMPONEN PENILAIAN
+                                        </h4>
+
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                                            <div className="admin-form-group">
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
+                                                    <span style={{ fontWeight: 600 }}>Bobot Presensi</span>
+                                                    <span style={{ color: '#64748b', fontSize: '11.5px' }}>Kedisiplinan &amp; Kehadiran</span>
+                                                </div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <input
+                                                        type="number"
+                                                        className="admin-form-input"
+                                                        value={bobotPresensi}
+                                                        onChange={(e) => setBobotPresensi(e.target.value)}
+                                                    />
+                                                    <span style={{ fontWeight: 600, color: '#64748b' }}>%</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="admin-form-group">
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
+                                                    <span style={{ fontWeight: 600 }}>Bobot Kinerja</span>
+                                                    <span style={{ color: '#64748b', fontSize: '11.5px' }}>Capaian Tugas &amp; Log Harian</span>
+                                                </div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <input
+                                                        type="number"
+                                                        className="admin-form-input"
+                                                        value={bobotKinerja}
+                                                        onChange={(e) => setBobotKinerja(e.target.value)}
+                                                    />
+                                                    <span style={{ fontWeight: 600, color: '#64748b' }}>%</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div style={{
+                                            background: totalBobot === 100 ? '#f0fdf4' : '#fef2f2',
+                                            border: `1px solid ${totalBobot === 100 ? '#bbf7d0' : '#fecaca'}`,
+                                            borderRadius: '8px',
+                                            padding: '10px 14px',
+                                            marginTop: '12px',
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            fontSize: '12.5px',
+                                            fontWeight: 600,
+                                            color: totalBobot === 100 ? '#16a34a' : '#dc2626'
+                                        }}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                <CheckCircle2 size={16} />
+                                                <span>Total Bobot Komponen:</span>
+                                            </span>
+                                            <span>{totalBobot}% {totalBobot === 100 ? '(Valid)' : '(Harus 100%)'}</span>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '14px' }}>
+                                        <h4 style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', margin: '0 0 12px 0' }}>
+                                            SECTION B: ATURAN KONVERSI SKOR TUKIN
+                                        </h4>
+
+                                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
+                                            <table className="admin-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Rentang Skor</th>
+                                                        <th>Persentase TUKIN Diterima</th>
+                                                        <th>Kategori</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {tiers.map((t, idx) => (
+                                                        <tr key={idx}>
+                                                            <td style={{ fontWeight: 600 }}>{formatTierRange(t)}</td>
+                                                            <td>
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <input
+                                                                        type="number"
+                                                                        className="admin-form-input"
+                                                                        style={{ width: '70px', padding: '6px 10px', textAlign: 'center' }}
+                                                                        value={t.persen}
+                                                                        onChange={(e) => {
+                                                                            const next = [...tiers];
+                                                                            next[idx] = { ...next[idx], persen: Number(e.target.value) };
+                                                                            setTiers(next);
+                                                                        }}
+                                                                    />
+                                                                    <span style={{ fontWeight: 600, color: '#64748b' }}>%</span>
+                                                                </div>
+                                                            </td>
+                                                            <td><span className={TIER_BADGES[idx] || 'badge-status-blue'}>{t.kategori}</span></td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="admin-modal-footer">
+                                    <button
+                                        type="button"
+                                        className="btn-outline-cancel"
+                                        onClick={() => setModalOpen(false)}
+                                        disabled={submitting}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="btn-teal"
+                                        disabled={totalBobot !== 100 || submitting}
+                                    >
+                                        <CheckCircle2 size={16} />
+                                        <span>{submitting ? 'Menyimpan...' : 'Simpan Konfigurasi'}</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>,
+                    document.body
+                )}
+            </div>
+        </DashboardLayoutAdmin>
+    );
+}
+
+export default TukinAdmin;

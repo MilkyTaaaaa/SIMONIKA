@@ -15,8 +15,9 @@ const MOCK_USERS = {
 };
 
 export const mockAuthService = {
-  async login({ username, password }) {
+  async login(credentials = {}) {
     await delay();
+    const { username, password, remember = true } = credentials;
     const cleanUser = String(username || '').trim().toLowerCase();
     let user = MOCK_USERS[cleanUser];
     if (!user) {
@@ -33,12 +34,15 @@ export const mockAuthService = {
         };
       }
     }
-    tokenStore.set(`mock-${user.role}`);
+    tokenStore.set(`mock-${user.role}`, remember);
     return user;
   },
   async getCurrentUser() {
     await delay(100);
-    const t = tokenStore.get() || '';
+    const t = tokenStore.get();
+    if (!t) {
+      throw new ApiError(401, 'Belum masuk.');
+    }
     const roleKey = t.replace('mock-', '');
     const user = MOCK_USERS[roleKey] || MOCK_USERS.pamong;
     return user;
@@ -151,6 +155,25 @@ export const mockPresensiService = {
   },
   async getPresensiDetail(id) {
     await delay(300);
+    const historyItem = myState.history.find((h) => h.id === id);
+    if (historyItem) {
+      return {
+        id: historyItem.id,
+        nama: 'Nama Pamong',
+        jabatan: 'Kasi Kemakmuran',
+        jenisPresensi: historyItem.jenis === 'Datang' ? 'Hadir' : historyItem.jenis,
+        tanggal: historyItem.tanggal,
+        jamMasuk: historyItem.jamMasuk,
+        jamPulang: historyItem.jamPulang || '-',
+        metode: historyItem.lampiran?.label || 'Swafoto Wajah',
+        lokasi: 'Kantor Kalurahan Hargomulyo',
+        validasiGps: 'Valid di dalam radius kantor',
+        status: historyItem.jenis === 'Datang' ? 'hadir' : 'cuti',
+        statusLabel: historyItem.jenis === 'Datang' ? 'Tepat Waktu' : historyItem.jenis,
+        alasan: historyItem.detail || 'Kehadiran kedinasan tercatat sesuai jam operasional kantor.',
+        foto: true,
+      };
+    }
     const row = APARATUR.find((a) => a.id === id);
     if (!row) throw new ApiError(404, 'Data presensi tidak ditemukan.');
     return structuredClone(row);

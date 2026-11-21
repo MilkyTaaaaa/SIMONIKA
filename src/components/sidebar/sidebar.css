@@ -1,10 +1,11 @@
 .sidebar {
-    position: relative;
+    position: fixed;
     top: 0;
     left: 0;
     width: 330px;
     min-width: 330px;
     height: 100vh;
+    max-height: 100vh;
     padding: 25px 20px;
     box-sizing: border-box;
     display: flex;
@@ -13,10 +14,11 @@
     background-color: #ffffff;
     overflow-y: auto;
     overflow-x: hidden;
-    z-index: 1000;
+    z-index: 100;
     font-size: 12px;
     box-shadow: 2px 0 10px rgba(0, 0, 0, 0.05);
     scrollbar-width: thin;
+    scrollbar-color: #d1d5db transparent;
 }
 
 .sidebar::-webkit-scrollbar {
@@ -319,7 +321,7 @@
     border-radius: 10px;
     background-color: #008eaa;
     cursor: pointer;
-    z-index: 900;
+    z-index: 700;
     align-items: center;
     justify-content: center;
     flex-direction: column;
@@ -360,47 +362,14 @@
     width: 100%;
     height: 100%;
     background-color: rgba(0, 0, 0, 0.35);
-    z-index: 999;
+    z-index: 800;
 }
 
 /* =========================================
-   TABLET
+   TABLET & MOBILE RESPONSIVENESS
    ========================================= */
 
 @media (max-width: 1024px) {
-    .sidebar {
-        width: 300px;
-        min-width: 300px;
-        padding: 22px 18px;
-    }
-
-    .sidebar-header h1 {
-        font-size: 21px;
-    }
-
-    .sidebar-header p {
-        font-size: 14px;
-    }
-
-    .navigation-title {
-        font-size: 16px;
-    }
-
-    .sidebar-menu {
-        font-size: 17px;
-        gap: 16px;
-    }
-
-    .sidebar-contact {
-        font-size: 12px;
-    }
-}
-
-/* =========================================
-   MOBILE
-   ========================================= */
-
-@media (max-width: 768px) {
     .sidebar {
         position: fixed;
         top: 0;
@@ -413,6 +382,7 @@
         transform: translateX(-100%);
         transition: transform 0.3s ease;
         box-shadow: 4px 0 15px rgba(0, 0, 0, 0.15);
+        z-index: 850;
     }
 
     .sidebar.sidebar-open {
@@ -425,6 +395,35 @@
 
     .sidebar-overlay {
         display: block;
+    }
+
+    .sidebar-header h1 {
+        font-size: 21px;
+    }
+
+    .sidebar-header p {
+        font-size: 14px;
+    }
+
+    .navigation-title {
+        font-size: 15px;
+    }
+
+    .sidebar-menu {
+        font-size: 16px;
+        gap: 16px;
+    }
+
+    .sidebar-contact {
+        font-size: 12px;
+    }
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        width: 300px;
+        max-width: 85vw;
+        padding: 20px 16px;
     }
 
     .sidebar-header {
@@ -445,23 +444,23 @@
     }
 
     .work-area {
-        margin-bottom: 22px;
+        margin-bottom: 20px;
     }
 
     .navigation-title {
         margin-bottom: 12px;
-        font-size: 16px;
+        font-size: 15px;
     }
 
     .sidebar-menu {
-        min-height: 54px;
-        padding: 11px 16px;
+        min-height: 50px;
+        padding: 10px 16px;
         gap: 16px;
-        font-size: 17px;
+        font-size: 16px;
     }
 
     .menu-icon {
-        font-size: 22px;
+        font-size: 20px;
     }
 
     .sidebar-profile {

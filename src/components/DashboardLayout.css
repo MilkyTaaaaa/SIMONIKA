@@ -1,17 +1,28 @@
 .dashboard-layout {
     display: flex;
-    align-items: stretch;
     width: 100%;
     min-height: 100vh;
     background-color: #F8FAFC;
+    position: relative;
+    box-sizing: border-box;
 }
 
 .dashboard-content {
     flex: 1;
     min-width: 0;
+    margin-left: 330px;
+    width: calc(100% - 330px);
     padding: 24px;
     box-sizing: border-box; 
     overflow-x: hidden;
+}
+
+@media (max-width: 1024px) {
+    .dashboard-content {
+        margin-left: 0;
+        width: 100%;
+        padding: 20px 16px;
+    }
 }
 .card-welcome{
     color: #34484b;

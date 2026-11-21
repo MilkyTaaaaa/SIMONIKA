@@ -13,11 +13,12 @@ import callicon from "../../assets/dashboard/call.svg";
 import marginicon from "../../assets/dashboard/margin.svg";
 import servericon from "../../assets/dashboard/Container.svg";
 import { useAuth } from "../../context/AuthContext";
+import { LogOut } from "lucide-react";
 
 function SidebarAdmin() {
     const [isOpen, setIsOpen] = useState(false);
     const location = useLocation();
-    const { user } = useAuth() || {};
+    const { user, logout } = useAuth() || {};
 
     const closeSidebar = () => {
         setIsOpen(false);
@@ -156,6 +157,17 @@ function SidebarAdmin() {
                             {displayRole}
                         </p>
                     </div>
+                    {logout && (
+                        <button
+                            type="button"
+                            onClick={logout}
+                            title="Keluar"
+                            aria-label="Keluar"
+                            style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                        >
+                            <LogOut size={16} />
+                        </button>
+                    )}
                 </div>
 
 

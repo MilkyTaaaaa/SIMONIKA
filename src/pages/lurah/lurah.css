@@ -1,0 +1,769 @@
+/* ==========================================================================
+   SIMONIKA Kalurahan Hargomulyo - Lurah Module CSS
+   Styling for Dashboard Lurah, Presensi Lurah, Kinerja Lurah, & Feedback Lurah
+   Matches pixel-perfect PNG designs
+   ========================================================================== */
+
+.lurah-page-container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #1e293b;
+    box-sizing: border-box;
+    text-align: left;
+}
+
+/* --------------------------------------------------------------------------
+   Header Card with Live Clock
+   -------------------------------------------------------------------------- */
+.lurah-header-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 24px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.lurah-header-left {
+    flex: 1;
+    min-width: 280px;
+}
+
+.lurah-header-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 6px 0;
+    letter-spacing: -0.02em;
+}
+
+.lurah-header-subtitle {
+    font-size: 13.5px;
+    color: #64748b;
+    margin: 0 0 10px 0;
+    line-height: 1.5;
+}
+
+.lurah-header-schedule {
+    font-size: 12.5px;
+    color: #475569;
+    font-weight: 500;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.lurah-clock-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px 22px;
+    min-width: 240px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    text-align: left;
+}
+
+.lurah-clock-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.lurah-clock-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.lurah-clock-time {
+    font-size: 26px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    margin: 4px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.lurah-clock-time span {
+    font-size: 14px;
+    font-weight: 600;
+    color: #64748b;
+    margin-left: 4px;
+}
+
+.lurah-clock-date {
+    font-size: 11.5px;
+    color: #64748b;
+    margin: 2px 0 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   Section Cards
+   -------------------------------------------------------------------------- */
+.lurah-section-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 24px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.lurah-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.lurah-card-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 4px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.lurah-card-subtitle {
+    font-size: 12.5px;
+    color: #64748b;
+    margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Stat Boxes Grid (4 columns)
+   -------------------------------------------------------------------------- */
+.lurah-stats-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+}
+
+.lurah-stat-box {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.lurah-stat-box-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.lurah-stat-box-value {
+    font-size: 32px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0 0 6px 0;
+    line-height: 1;
+}
+
+.lurah-stat-box-desc {
+    font-size: 12px;
+    color: #64748b;
+    margin: 0;
+}
+
+/* Multi-segment Attendance Progress Bar */
+.lurah-dist-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.lurah-dist-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.lurah-dist-bar {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    display: flex;
+    overflow: hidden;
+}
+
+.lurah-dist-segment {
+    height: 100%;
+    transition: width 0.3s ease;
+}
+
+.lurah-dist-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: #475569;
+    margin-top: 4px;
+}
+
+.lurah-dist-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.lurah-dist-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+/* --------------------------------------------------------------------------
+   Layout Grids (2 columns)
+   -------------------------------------------------------------------------- */
+.lurah-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+/* --------------------------------------------------------------------------
+   Action Cards (Presensi Saya - 4 columns)
+   -------------------------------------------------------------------------- */
+.lurah-action-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+}
+
+.lurah-action-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    min-height: 165px;
+}
+
+.lurah-action-card-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 8px 0;
+}
+
+.lurah-action-card-desc {
+    font-size: 12px;
+    color: #64748b;
+    margin: 0 0 16px 0;
+    line-height: 1.45;
+    flex-grow: 1;
+}
+
+.lurah-btn-action-outline {
+    width: 100%;
+    padding: 9px 12px;
+    background: #ffffff;
+    border: 1.5px solid #008eaa;
+    color: #008eaa;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+
+.lurah-btn-action-outline:hover {
+    background: #008eaa;
+    color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Buttons & Links
+   -------------------------------------------------------------------------- */
+.lurah-btn-teal {
+    background-color: #008eaa;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 0.2s ease, transform 0.1s ease;
+    text-decoration: none;
+}
+
+.lurah-btn-teal:hover {
+    background-color: #00778f;
+}
+
+.lurah-btn-outline {
+    background: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    transition: all 0.2s ease;
+}
+
+.lurah-btn-outline:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
+.lurah-link-more {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #008eaa;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.lurah-link-more:hover {
+    text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Tables
+   -------------------------------------------------------------------------- */
+.lurah-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.lurah-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.lurah-table th {
+    background: #f8fafc;
+    color: #475569;
+    font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.lurah-table td {
+    padding: 13px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #334155;
+}
+
+.lurah-table tr:last-child td {
+    border-bottom: none;
+}
+
+.lurah-table tr:hover td {
+    background-color: #f8fafc;
+}
+
+.lurah-btn-view {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    background: #f0f9fb;
+    border: 1px solid #b6e3eb;
+    border-radius: 6px;
+    color: #008eaa;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.lurah-btn-view:hover {
+    background: #008eaa;
+    color: #ffffff;
+    border-color: #008eaa;
+}
+
+/* --------------------------------------------------------------------------
+   Tabs (Kinerja Pamong vs Kinerja Lurah)
+   -------------------------------------------------------------------------- */
+.lurah-tabs-bar {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 2px;
+}
+
+.lurah-tab-btn {
+    padding: 10px 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #64748b;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.lurah-tab-btn:hover {
+    color: #0f172a;
+}
+
+.lurah-tab-btn.active {
+    color: #008eaa;
+    border-bottom-color: #008eaa;
+}
+
+/* --------------------------------------------------------------------------
+   Badges & Tags
+   -------------------------------------------------------------------------- */
+.lurah-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.lurah-badge-green {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.lurah-badge-red {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.lurah-badge-yellow {
+    background: #fef9c3;
+    color: #a16207;
+}
+
+.lurah-badge-teal {
+    background: #ccfbf1;
+    color: #0f766e;
+}
+
+.lurah-badge-blue {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.lurah-badge-purple {
+    background: #f3e8ff;
+    color: #7e22ce;
+}
+
+.lurah-badge-gray {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+/* --------------------------------------------------------------------------
+   Alert / Notice Callouts
+   -------------------------------------------------------------------------- */
+.lurah-notice-box {
+    background: #f0f9fb;
+    border: 1px solid #b6e3eb;
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 12.5px;
+    color: #006073;
+    line-height: 1.5;
+}
+
+.lurah-warning-box {
+    background: #fefce8;
+    border: 1px solid #fef08a;
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    color: #854d0e;
+    line-height: 1.5;
+    flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+   Forms & Inputs
+   -------------------------------------------------------------------------- */
+.lurah-form-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.lurah-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.lurah-form-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.lurah-form-input,
+.lurah-form-select,
+.lurah-form-textarea {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #0f172a;
+    font-family: inherit;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    background: #ffffff;
+}
+
+.lurah-form-input:focus,
+.lurah-form-select:focus,
+.lurah-form-textarea:focus {
+    outline: none;
+    border-color: #008eaa;
+    box-shadow: 0 0 0 3px rgba(0, 142, 170, 0.12);
+}
+
+.lurah-form-textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+/* Chips for Collective Recipient tags */
+.lurah-chips-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.lurah-recipient-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    background: #f0f9fb;
+    border: 1px solid #b6e3eb;
+    border-radius: 20px;
+    font-size: 12px;
+    color: #008eaa;
+    font-weight: 600;
+}
+
+.lurah-chip-remove {
+    background: none;
+    border: none;
+    color: #008eaa;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+   Toast Notification
+   -------------------------------------------------------------------------- */
+.lurah-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: #10b981;
+    color: #ffffff;
+    padding: 12px 20px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+    z-index: 9999;
+    animation: lurahSlideIn 0.3s ease-out;
+}
+
+@keyframes lurahSlideIn {
+    from {
+        transform: translateY(20px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   Modal Backdrop & Dialog
+   -------------------------------------------------------------------------- */
+.lurah-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 16px;
+}
+
+.lurah-modal-dialog {
+    background: #ffffff;
+    border-radius: 16px;
+    width: 100%;
+    max-width: 560px;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+    animation: lurahModalPop 0.2s ease-out;
+}
+
+@keyframes lurahModalPop {
+    from {
+        transform: scale(0.96);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.lurah-modal-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid #f1f5f9;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.lurah-modal-title {
+    font-size: 16.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.lurah-modal-body {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-height: 75vh;
+    overflow-y: auto;
+}
+
+.lurah-modal-footer {
+    padding: 16px 24px;
+    background: #f8fafc;
+    border-top: 1px solid #f1f5f9;
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive Breakpoints
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+    .lurah-stats-grid-4,
+    .lurah-action-cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .lurah-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .lurah-header-card {
+        padding: 18px 20px;
+    }
+
+    .lurah-clock-card {
+        width: 100%;
+    }
+
+    .lurah-stats-grid-4,
+    .lurah-action-cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .lurah-section-card {
+        padding: 18px;
+    }
+}

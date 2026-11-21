@@ -1,0 +1,224 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Jabatan;
+use App\Models\PengaturanSistem;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class SimonikaApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Jabatan $jabatan;
+
+    private User $admin;
+
+    private User $lurah;
+
+    private User $pamong;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->jabatan = Jabatan::create([
+            'kode_standar' => 'kasi',
+            'nama_lokal' => 'Kepala Seksi',
+            'beban_kerja_minimal_bulanan' => 20,
+        ]);
+
+        PengaturanSistem::create([
+            'jam_masuk_senin_kamis' => '07:30',
+            'jam_pulang_senin_kamis' => '15:45',
+            'jam_masuk_jumat' => '07:30',
+            'jam_pulang_jumat' => '15:30',
+            'toleransi_terlambat_menit' => 15,
+            'radius_meter' => 5000,
+            'latitude_kantor' => -7.800000,
+            'longitude_kantor' => 110.200000,
+            'batas_izin_sakit_per_bulan' => 5,
+            'deadline_laporan_malam' => '07:30',
+            'max_ukuran_file_mb' => 5,
+            'bobot_presensi' => 30,
+            'bobot_kinerja' => 70,
+        ]);
+
+        $this->admin = User::factory()->admin()->create([
+            'username' => 'admin',
+            'password' => Hash::make('admin123'),
+        ]);
+
+        $this->lurah = User::factory()->lurah()->create([
+            'username' => 'lurah',
+            'password' => Hash::make('lurah123'),
+        ]);
+
+        $this->pamong = User::factory()->pamong()->create([
+            'username' => 'pamong',
+            'password' => Hash::make('pamong123'),
+            'jabatan_id' => $this->jabatan->id,
+            'pagu_tukin' => 2000000,
+        ]);
+    }
+
+    public function test_login_me_and_logout_work_with_database_users(): void
+    {
+        $res = $this->postJson('/api/auth/login', [
+            'username' => 'pamong',
+            'password' => 'pamong123',
+        ]);
+
+        $res->assertOk()
+            ->assertJsonPath('user.username', 'pamong')
+            ->assertJsonPath('user.jabatan.nama_lokal', 'Kepala Seksi');
+
+        $token = $res->json('token');
+
+        $this->withToken($token)
+            ->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('username', 'pamong');
+
+        $this->withToken($token)
+            ->postJson('/api/auth/logout')
+            ->assertOk();
+    }
+
+    public function test_role_authorization_blocks_pamong_from_admin_and_lurah_endpoints(): void
+    {
+        $this->actingAs($this->pamong, 'sanctum');
+
+        $this->getJson('/api/users')->assertForbidden();
+        $this->getJson('/api/presensi/pemantauan')->assertForbidden();
+        $this->getJson('/api/kinerja/rekap')->assertForbidden();
+        $this->getJson('/api/kinerja/tukin')->assertForbidden();
+        $this->putJson('/api/pengaturan-sistem', ['radius_meter' => 100])->assertForbidden();
+        $this->postJson('/api/feedback', [
+            'periode' => '2026-11',
+            'jenis' => 'individu',
+            'catatan' => 'Tes',
+            'penerima_ids' => [$this->pamong->id],
+        ])->assertForbidden();
+    }
+
+    public function test_empty_database_returns_zero_stats_and_empty_lists(): void
+    {
+        $this->actingAs($this->pamong, 'sanctum');
+
+        $this->getJson('/api/presensi/saya/riwayat')
+            ->assertOk()
+            ->assertJsonCount(0, 'items');
+
+        $this->getJson('/api/presensi/saya/rekap')
+            ->assertOk()
+            ->assertJsonPath('totalHadir', 0)
+            ->assertJsonPath('tepatWaktu', 0)
+            ->assertJsonPath('terlambat', 0);
+
+        $this->getJson('/api/kegiatan')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($this->admin, 'sanctum');
+
+        $this->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('statistik.hadirHariIni', 0)
+            ->assertJsonCount(0, 'presensiHariIni');
+    }
+
+    public function test_presensi_masuk_validates_geofence_and_saves_to_database(): void
+    {
+        $this->actingAs($this->pamong, 'sanctum');
+
+        // Di luar radius (> 5000m)
+        $this->postJson('/api/presensi/masuk', [
+            'latitude' => -7.000000,
+            'longitude' => 110.200000,
+        ])->assertStatus(422);
+
+        // Di dalam radius kantor
+        $this->postJson('/api/presensi/masuk', [
+            'latitude' => -7.800100,
+            'longitude' => 110.200100,
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('presensi', [
+            'user_id' => $this->pamong->id,
+            'jenis' => 'hadir',
+        ]);
+
+        // Presensi kedua di hari yang sama ditolak
+        $this->postJson('/api/presensi/masuk', [
+            'latitude' => -7.800100,
+            'longitude' => 110.200100,
+        ])->assertStatus(422);
+
+        $this->getJson('/api/presensi/saya/riwayat')
+            ->assertOk()
+            ->assertJsonCount(1, 'items');
+    }
+
+    public function test_kegiatan_crud_submit_and_tukin_calculation(): void
+    {
+        $this->actingAs($this->pamong, 'sanctum');
+
+        $create = $this->postJson('/api/kegiatan', [
+            'tanggal' => now()->toDateString(),
+            'nama' => 'Verifikasi SPJ BKK',
+            'lokasi' => 'Balai Kalurahan',
+            'kategori' => 'Rencana Harian',
+            'deskripsi' => 'Verifikasi berkas SPJ tahap II',
+            'status' => 'draft',
+        ])->assertCreated();
+
+        $id = $create->json('data.id');
+
+        $this->postJson("/api/kegiatan/{$id}/kirim")->assertOk();
+
+        $this->getJson('/api/kinerja/saya')
+            ->assertOk()
+            ->assertJsonPath('ringkasan.realisasi', 1)
+            ->assertJsonPath('ringkasan.target', 20);
+
+        $this->actingAs($this->admin, 'sanctum');
+
+        $this->putJson('/api/pengaturan-sistem', [
+            'bobot_presensi' => 40,
+            'bobot_kinerja' => 60,
+        ])->assertOk();
+
+        $this->getJson('/api/kinerja/tukin')
+            ->assertOk()
+            ->assertJsonPath('konfigurasi.bobot_presensi', 40)
+            ->assertJsonPath('konfigurasi.bobot_kinerja', 60);
+    }
+
+    public function test_lurah_can_create_feedback_and_laporan_intervensi(): void
+    {
+        $this->actingAs($this->lurah, 'sanctum');
+
+        $this->postJson('/api/feedback', [
+            'periode' => now()->format('Y-m'),
+            'jenis' => 'individu',
+            'catatan' => 'Pertahankan kedisiplinan kerja.',
+            'penerima_ids' => [$this->pamong->id],
+        ])->assertCreated();
+
+        $this->postJson('/api/laporan-intervensi', [
+            'periode' => now()->format('Y-m'),
+            'ringkasan' => 'Pendampingan penyusunan SPJ bulanan.',
+            'kendala' => 'Tidak ada kendala berarti.',
+        ])->assertCreated();
+
+        $this->actingAs($this->pamong, 'sanctum');
+
+        $this->getJson('/api/feedback')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+}

@@ -1,6 +1,6 @@
 import "./card.css";
 
-function CardTwo({ title, description, button, children }) {
+function CardTwo({ title, description, button, children, onButtonClick, onClick }) {
     return (
         <div className="card-two">
             <div className="card-two-header">
@@ -10,7 +10,7 @@ function CardTwo({ title, description, button, children }) {
                 </div>
                 {button && (
                     <div className="card-button">
-                        <button>{button}</button>
+                        <button type="button" onClick={onButtonClick || onClick}>{button}</button>
                     </div>
                 )}
             </div>

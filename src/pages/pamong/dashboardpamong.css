@@ -1,127 +1,453 @@
-.dashboard-pamong {
+/* ==========================================================================
+   Dashboard Pamong Styles (Based on Reference Design dahsboard beranda BELUM PRESENSI.png)
+   ========================================================================== */
+
+.pamong-dashboard-container {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     width: 100%;
-}
-.dashboard-pamong .presensi-dashboard {
-    display: grid;
-    grid-template-columns: repeat(
-        auto-fit,
-        minmax(220px, 1fr)
-    );
-    gap: 12px;
-    width: 100%;
-}
-.dashboard-pamong .kegiatan-dashboard-pamong{
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    width: 100%;
-    max-width: none;
+    max-width: 1480px;
+    margin: 0 auto;
     box-sizing: border-box;
-    align-items: stretch;
 }
 
-/* Presensi Pamong */
-.aksi-pilihan-presensi{
-    display: flex;
-    background-color: white;
-    box-sizing: border-box;
-    gap: 12px;
-    margin-top: 12px;
-    flex-direction: column;
-    border: 1px solid #e5e7eb;
-    width: auto;
-    height: auto;
+/* 1. Header Card */
+.pamong-header-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
     border-radius: 16px;
-    padding-left: 24px;
-    padding-right: 24px;
-    padding-bottom: 24px;
-}
-.aksi-pilihan-presensi .aksi-presensi-judul{
-    text-align: left;
-    justify-content: flex-start;
-    margin: 0;
-}
-.aksi-pilihan-presensi .aksi-presensi-judul h2{
-    color: black;
-    font-size: 24px;
-    font-weight: 600;
-    margin: 0;
-}
-.aksi-pilihan-presensi .aksi-presensi-judul p{
-    font-size: 14px;
-}
-hr{
-    border: none;
-    height: 0.1px;
-    background-color: #cbc9ce;
-}
-.aksi-pilihan-presensi .aksi-presensi-konten{
+    padding: 24px 28px;
     display: flex;
-    flex-direction: row;
-    gap: 12px;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
-/*  Rekap Kehadiran Presensi*/
-.rekap-kehadiran-pamong{
-    background-color: white;
-    margin-top: 12px;
+
+.pamong-header-left {
+    flex: 1;
+    min-width: 0;
+}
+
+.pamong-header-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 6px 0;
+    line-height: 1.25;
+}
+
+.pamong-header-subtitle {
+    font-size: 14px;
+    color: #64748b;
+    margin: 0;
+    line-height: 1.5;
+    max-width: 720px;
+}
+
+/* Clock Card */
+.pamong-clock-card {
+    background-color: #fafbfc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px 22px;
+    min-width: 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pamong-clock-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.pamong-clock-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.05em;
+}
+
+.pamong-clock-icon-wrapper {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background-color: #e0f2fe;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pamong-clock-time {
+    font-size: 32px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.2;
+    margin: 2px 0;
+}
+
+.pamong-clock-tz {
+    font-size: 14px;
+    font-weight: 400;
+    color: #64748b;
+}
+
+.pamong-clock-date {
+    font-size: 12.5px;
+    color: #64748b;
+    margin: 0;
+    text-transform: capitalize;
+}
+
+/* 2. Banner Pengingat Absen Pulang */
+.pamong-reminder-banner {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 20px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.pamong-reminder-content {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.pamong-reminder-icon-circle {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 50%;
+    background-color: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pamong-reminder-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.pamong-reminder-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: 0.03em;
+    margin: 0;
+}
+
+.pamong-reminder-desc {
+    font-size: 13.5px;
+    color: #64748b;
+    margin: 0;
+}
+
+/* 3. Stats Grid (3 Cards) */
+.pamong-stats-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.pamong-stat-box {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 22px 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.pamong-stat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.pamong-stat-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.04em;
+}
+
+.pamong-stat-value {
+    font-size: 26px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 6px;
+}
+
+.pamong-stat-sub {
+    font-size: 12.5px;
+    color: #64748b;
+    margin: 0;
+}
+
+.pamong-stat-more {
+    font-size: 12px;
+    color: #64748b;
+    margin: 4px 0 0 0;
+}
+
+/* 4. Bottom 2 Columns Grid */
+.pamong-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.pamong-card-section {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
     padding: 24px;
-    border: 1px solid #e5e7eb;
-    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
     display: flex;
-    align-items: start;
-    text-align: start;
-    padding-top: 0;
+    flex-direction: column;
 }
-.rekap-kehadiran-pamong h2{
-    color: black;
-    font-weight: 600;
+
+.pamong-card-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 18px;
+}
+
+.pamong-card-section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 4px 0;
+}
+
+.pamong-card-section-subtitle {
+    font-size: 13px;
+    color: #64748b;
     margin: 0;
-    padding: 0;
 }
-.rekap-kehadiran-pamong p{
-    font-size: 14px;
+
+.pamong-link-action {
+    background: none;
+    border: none;
+    color: #008eaa;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    padding: 4px 0;
+    transition: color 0.2s ease;
 }
-.rekap-kehadiran-pamong .rekap-kehadiran-konten{
+
+.pamong-link-action:hover {
+    color: #00778f;
+}
+
+.pamong-items-list {
     display: flex;
-    width: auto;
+    flex-direction: column;
     gap: 12px;
-    box-sizing: border-box;
-    width: 1000px;
-    height: 150px;
-}
-.card-kehadiran-totalhadir{
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    width: 100%;
-    padding: 12px;
-    border-radius: 12px;
-}
-.card-kehadiran-tepatwaktu{
-    background-color: #ECFDF580;
-    border: 1px solid #A7F3D0;
-    width: 100%;
-    padding: 12px;
-    border-radius: 12px;
-
-}
-.card-kehadiran-terlambat{
-    background-color: #FFFBEB80;
-    border: 1px solid #FDE68A;
-    width: 100%;
-    padding: 12px;
-    border-radius: 12px;
-
-}
-.card-kehadiran-tugasluar{
-    background-color: #EFF6FF80;
-    width: 100%;
-    border: 1px solid #BFDBFE;
-    padding: 12px;
-    border-radius: 12px;
-
 }
 
-/*  Rekap Kehadiran Presensi*/
+/* Agenda Item */
+.pamong-agenda-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background-color: #ffffff;
+    transition: border-color 0.2s ease;
+}
+
+.pamong-agenda-item:hover {
+    border-color: #cbd5e1;
+}
+
+.pamong-date-badge {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    border-radius: 10px;
+    background-color: #008eaa;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
+}
+
+.pamong-date-day {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.pamong-date-month {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.pamong-agenda-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.pamong-agenda-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 3px 0;
+}
+
+.pamong-agenda-desc {
+    font-size: 12.5px;
+    color: #64748b;
+    margin: 0;
+}
+
+/* Rekan Item */
+.pamong-rekan-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    background-color: #ffffff;
+}
+
+.pamong-avatar-initials {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 50%;
+    background-color: #008eaa;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pamong-rekan-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.pamong-rekan-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pamong-rekan-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.pamong-status-badge {
+    background-color: #008eaa;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+
+.pamong-rekan-role {
+    font-size: 12px;
+    color: #64748b;
+    margin: 0 0 4px 0;
+}
+
+.pamong-rekan-agenda {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #334155;
+    font-weight: 500;
+}
+
+/* Shared Buttons */
+.pamong-btn-teal {
+    background-color: #008eaa;
+    color: #ffffff;
+    border: none;
+    border-radius: 9px;
+    padding: 10px 20px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    white-space: nowrap;
+}
+
+.pamong-btn-teal:hover {
+    background-color: #00778f;
+}
+
+.pamong-btn-full {
+    width: 100%;
+    text-align: center;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+    .pamong-header-card {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .pamong-clock-card {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .pamong-stats-grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .pamong-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .pamong-reminder-banner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 14px;
+    }
+
+    .pamong-reminder-banner button {
+        width: 100%;
+    }
+
+    .pamong-header-title {
+        font-size: 22px;
+    }
+}

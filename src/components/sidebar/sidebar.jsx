@@ -11,12 +11,14 @@ import mailicon from "../../assets/dashboard/mail.svg";
 import callicon from "../../assets/dashboard/call.svg";
 import marginicon from "../../assets/dashboard/margin.svg";
 import { useAuth } from "../../context/AuthContext";
+import { LogOut } from "lucide-react";
 
 function Sidebar() {
     const [isOpen, setIsOpen] = useState(false);
     const location = useLocation();
     const auth = useAuth();
     const user = auth?.user;
+    const logout = auth?.logout;
 
     const closeSidebar = () => {
         setIsOpen(false);
@@ -153,6 +155,17 @@ function Sidebar() {
                             {displayRole}
                         </p>
                     </div>
+                    {logout && (
+                        <button
+                            type="button"
+                            onClick={logout}
+                            title="Keluar"
+                            aria-label="Keluar"
+                            style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                        >
+                            <LogOut size={16} />
+                        </button>
+                    )}
                 </div>
 
                 {/* Kontak */}

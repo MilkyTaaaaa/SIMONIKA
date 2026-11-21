@@ -1,7 +1,7 @@
 import React from "react";
 import "./card.css";
 
-function CardLong({ title, image, description, more, button }) {
+function CardLong({ title, image, description, more, button, onButtonClick, onClick }) {
     return (
         <div className="card">
             <div className="card-content">
@@ -26,7 +26,7 @@ function CardLong({ title, image, description, more, button }) {
 
             {button && (
                 <div className="card-button">
-                    <button>{button}</button>
+                    <button type="button" onClick={onButtonClick || onClick}>{button}</button>
                 </div>
             )}
         </div>

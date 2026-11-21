@@ -1,7 +1,7 @@
 import React from "react";
 import "./card.css";
 
-function CardLittle({ title, image, description, more, button }) {
+function CardLittle({ title, image, description, more, button, onButtonClick, onClick }) {
     return (
         <div className="card-little">
             <div className="card-content">
@@ -17,7 +17,7 @@ function CardLittle({ title, image, description, more, button }) {
 
             {button && (
                 <div className="card-button">
-                    <button>{button}</button>
+                    <button type="button" onClick={onButtonClick || onClick}>{button}</button>
                 </div>
             )}
         </div>

@@ -1,74 +1,235 @@
+import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../../components/DashboardLayout";
-import CardLong from "../../components/card/CardLong";
-import CardWelcome from "../../components/card/CardWelcome";
-import bell from "../../assets/dashboard/bell.svg";
+import { useAuth } from "../../context/AuthContext";
+import { useClock } from "../../hooks/useClock";
+import { useAsync } from "../../hooks/useAsync";
+import { dashboardService } from "../../services/dashboardService";
+import { LoadingState, ErrorState, EmptyState } from "../../components/ui/States";
+import { Clock, Bell, Plus, Check } from "lucide-react";
 import "./dashboardpamong.css";
-import CardLittle from "../../components/card/CardLittle";
-import CardTwo from "../../components/card/CardTwo";
 
 function DashboardPamong() {
+    const { user } = useAuth() || {};
+    const { time, date } = useClock();
+    const navigate = useNavigate();
+    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard(), []);
+
+    const pamongName = user?.name || "-";
+    const presensi = data?.presensiHariIni;
+    const kinerja = data?.kinerja;
+    const pengaturan = data?.pengaturan;
+    const agendaList = data?.agendaList || [];
+    const rekanList = data?.rekanList || [];
+
+    const isJumat = new Date().getDay() === 5;
+    const jamPulang = pengaturan
+        ? (isJumat ? pengaturan.jam_pulang_jumat : pengaturan.jam_pulang_senin_kamis)?.slice(0, 5)
+        : null;
+    const jamMasuk = pengaturan
+        ? (isJumat ? pengaturan.jam_masuk_jumat : pengaturan.jam_masuk_senin_kamis)?.slice(0, 5)
+        : null;
+
+    const belumDatang = !presensi;
+    const belumPulang = presensi && !presensi.jamPulang && ['hadir', 'tugas_luar'].includes(presensi.jenis);
 
     return (
-        <div>
-            <DashboardLayout>
-                <div className="dashboard-pamong">
-                    <CardWelcome
-                        title="Selamat Datang, Nama"
-                        description="Monitoring kehadiran aparatur, agenda tugas harian, dan capaian realisasi Kalurahan Hargomulyo Kapanewon Kokap."
-                        time="12:00"
-                        timezone="WIB"
-                        date="Jumat, 9 Oktober 2026"
-                    />
-                    <CardLong 
-                        title="Pengingat Absen Pulang"
-                        image={bell}
-                        description="Anda belum melakukan presensi pulang hari ini. Gerbang presensi biometrik kepulangan dibuka pukul 15:30 WIB di radius kantor."
-                        button="Siapkan Presensi Pulang"
-                    />
-                    <div className="presensi-dashboard">
-                    <CardLittle
-                        title="Judul Card Little"
-                        image={bell}
-                        description="Deskripsi card little"
-                        more="Informasi tambahan"
-                        button="Tombol"
-                    />
-                    <CardLittle
-                        title="Judul Card Little"
-                        image={bell}
-                        description="Deskripsi card little"
-                        more="Informasi tambahan"
-                        button="Tombol"
-                    />
-                    <CardLittle
-                        title="Judul Card Little"
-                        image={bell}
-                        description="Deskripsi card little"
-                        more="Informasi tambahan"
-                        button="Tombol"
-                    />
+        <DashboardLayout>
+            <div className="pamong-dashboard-container">
+                {/* Header Card */}
+                <div className="pamong-header-card">
+                    <div className="pamong-header-left">
+                        <h1 className="pamong-header-title">Selamat Datang, {pamongName}</h1>
+                        <p className="pamong-header-subtitle">
+                            Monitoring kehadiran aparatur, agenda tugas harian, dan capaian realisasi Kalurahan Hargomulyo Kapanewon Kokap.
+                        </p>
                     </div>
-                    <div className="kegiatan-dashboard-pamong">
-                        <CardTwo
-                        title="Judul Card Two"
-                        description="Deskripsi card two"
-                        button="Tombol"
-                    >
-                        <p>Konten tambahan di dalam Card Two</p>
-                    </CardTwo>
-                    <CardTwo
-                        title="Judul Card Two"
-                        description="Deskripsi card two"
-                        button="Tombol"
-                    >
-                        <p>Konten tambahan di dalam Card Two</p>
-                    </CardTwo>
+
+                    <div className="pamong-clock-card">
+                        <div className="pamong-clock-header">
+                            <span className="pamong-clock-label">WAKTU</span>
+                            <div className="pamong-clock-icon-wrapper">
+                                <Clock size={16} color="#008eaa" />
+                            </div>
+                        </div>
+                        <div className="pamong-clock-time">
+                            {time} <span className="pamong-clock-tz">WIB</span>
+                        </div>
+                        <p className="pamong-clock-date">{date}</p>
                     </div>
-                    
-                </div>         
-            </DashboardLayout>
-                
-        </div>
+                </div>
+
+                {loading && <LoadingState label="Memuat ringkasan dashboard..." />}
+                {error && <ErrorState error={error} onRetry={reload} />}
+
+                {data && (
+                    <>
+                        {/* Banner Pengingat Presensi */}
+                        {(belumDatang || belumPulang) && (
+                            <div className="pamong-reminder-banner">
+                                <div className="pamong-reminder-content">
+                                    <div className="pamong-reminder-icon-circle">
+                                        <Bell size={20} color="#475569" />
+                                    </div>
+                                    <div className="pamong-reminder-text">
+                                        <h2 className="pamong-reminder-title">
+                                            {belumDatang ? "PENGINGAT PRESENSI DATANG" : "PENGINGAT ABSEN PULANG"}
+                                        </h2>
+                                        <p className="pamong-reminder-desc">
+                                            {belumDatang
+                                                ? `Anda belum melakukan presensi datang hari ini.${jamMasuk ? ` Jam masuk resmi pukul ${jamMasuk} WIB.` : ''}`
+                                                : `Anda belum melakukan presensi pulang hari ini.${jamPulang ? ` Jam pulang resmi pukul ${jamPulang} WIB di radius kantor.` : ''}`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="pamong-btn-teal"
+                                    onClick={() => navigate('/presensipamong')}
+                                >
+                                    {belumDatang ? "Lakukan Presensi" : "Siapkan Presensi Pulang"}
+                                </button>
+                            </div>
+                        )}
+
+                        {/* 3 Stat Cards Grid */}
+                        <div className="pamong-stats-grid-3">
+                            {/* Stat Card 1: Presensi Datang */}
+                            <div className="pamong-stat-box">
+                                <div className="pamong-stat-header">
+                                    <span className="pamong-stat-label">PRESENSI DATANG</span>
+                                    <Clock size={16} color="#94a3b8" />
+                                </div>
+                                <div className="pamong-stat-value">
+                                    {presensi?.jamMasuk ? `${presensi.jamMasuk} WIB` : "-- : -- WIB"}
+                                </div>
+                                <p className="pamong-stat-sub">
+                                    {presensi
+                                        ? presensi.statusLabel
+                                        : `Belum Presensi${jamMasuk ? ` (Masuk ${jamMasuk} WIB)` : ''}`}
+                                </p>
+                            </div>
+
+                            {/* Stat Card 2: Presensi Pulang */}
+                            <div className="pamong-stat-box">
+                                <div className="pamong-stat-header">
+                                    <span className="pamong-stat-label">PRESENSI PULANG</span>
+                                    <Clock size={16} color="#94a3b8" />
+                                </div>
+                                <div className="pamong-stat-value">
+                                    {presensi?.jamPulang ? `${presensi.jamPulang} WIB` : "-- : -- WIB"}
+                                </div>
+                                <p className="pamong-stat-sub">
+                                    {presensi?.jamPulang
+                                        ? "Sudah Presensi Pulang"
+                                        : `Belum Presensi${jamPulang ? ` (Pulang ${jamPulang} WIB)` : ''}`}
+                                </p>
+                            </div>
+
+                            {/* Stat Card 3: Rekap Kehadiran */}
+                            <div className="pamong-stat-box" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                                <div>
+                                    <div className="pamong-stat-header">
+                                        <span className="pamong-stat-label">REKAP KEHADIRAN</span>
+                                    </div>
+                                    <div className="pamong-stat-value">
+                                        {kinerja?.totalHadir ?? 0}{" "}
+                                        <span style={{ fontSize: '16px', fontWeight: 500, color: '#64748b' }}>
+                                            / {kinerja?.hariKerja ?? 0} Hari Kerja
+                                        </span>
+                                    </div>
+                                    <p className="pamong-stat-sub">Penggunaan Izin/Sakit : {kinerja?.izin ?? 0}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="pamong-btn-teal pamong-btn-full"
+                                    style={{ marginTop: '12px' }}
+                                    onClick={() => navigate('/presensipamong')}
+                                >
+                                    Detail &amp; Riwayat Presensi
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Bottom 2 Columns Grid */}
+                        <div className="pamong-grid-2">
+                            {/* Left Column: Daftar Agenda Bulan Ini */}
+                            <div className="pamong-card-section">
+                                <div className="pamong-card-section-header">
+                                    <div>
+                                        <h2 className="pamong-card-section-title">Daftar Agenda Bulan Ini</h2>
+                                        <p className="pamong-card-section-subtitle">Rencana kegiatan bulanan yang telah diisi pamong</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="pamong-link-action"
+                                        onClick={() => navigate('/kegiatanpamong')}
+                                    >
+                                        <Plus size={14} />
+                                        <span>Tambah Kegiatan</span>
+                                    </button>
+                                </div>
+
+                                <div className="pamong-items-list">
+                                    {agendaList.length === 0 ? (
+                                        <EmptyState title="Belum ada kegiatan yang tersedia" message="Tambahkan catatan kegiatan harian Anda." />
+                                    ) : (
+                                        agendaList.map((item) => (
+                                            <div key={item.id} className="pamong-agenda-item">
+                                                <div className="pamong-date-badge">
+                                                    <span className="pamong-date-day">{item.day}</span>
+                                                    <span className="pamong-date-month">{item.month}</span>
+                                                </div>
+                                                <div className="pamong-agenda-info">
+                                                    <h3 className="pamong-agenda-name">{item.title}</h3>
+                                                    <p className="pamong-agenda-desc">{item.desc}</p>
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Right Column: Status Kehadiran Rekan Pamong */}
+                            <div className="pamong-card-section">
+                                <div className="pamong-card-section-header">
+                                    <div>
+                                        <h2 className="pamong-card-section-title">Status Kehadiran Rekan Pamong</h2>
+                                        <p className="pamong-card-section-subtitle">Status ringkas kehadiran &amp; penugasan hari ini</p>
+                                    </div>
+                                </div>
+
+                                <div className="pamong-items-list">
+                                    {rekanList.length === 0 ? (
+                                        <EmptyState title="Belum ada presensi rekan hari ini" />
+                                    ) : (
+                                        rekanList.map((rekan) => (
+                                            <div key={rekan.id} className="pamong-rekan-item">
+                                                <div className="pamong-avatar-initials">
+                                                    {rekan.initials}
+                                                </div>
+                                                <div className="pamong-rekan-info">
+                                                    <div className="pamong-rekan-top">
+                                                        <h3 className="pamong-rekan-name">{rekan.name}</h3>
+                                                        <span className="pamong-status-badge">
+                                                            {rekan.timeStatus}
+                                                        </span>
+                                                    </div>
+                                                    <p className="pamong-rekan-role">{rekan.role}</p>
+                                                    <div className="pamong-rekan-agenda">
+                                                        <Check size={13} color="#008eaa" />
+                                                        <span>Agenda: {rekan.agenda}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </div>
+        </DashboardLayout>
     );
 }
 

@@ -1,14 +1,32 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import "./sidebar.css";
 import logo from "../../assets/login/LOGO UTAMA.png";
+import dashboardicon from "../../assets/dashboard/dashboard.svg";
+import presensiicon from "../../assets/dashboard/person.svg";
+import kinerjaicon from "../../assets/dashboard/chart_data.svg";
+import mailicon from "../../assets/dashboard/mail.svg";
+import callicon from "../../assets/dashboard/call.svg";
+import marginicon from "../../assets/dashboard/margin.svg";
+import servericon from "../../assets/dashboard/Container.svg";
+import { MessageSquare, LogOut } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 function SidebarLurah() {
     const [isOpen, setIsOpen] = useState(false);
+    const location = useLocation();
+    const { user, logout } = useAuth() || {};
 
     const closeSidebar = () => {
         setIsOpen(false);
     };
+
+    const isActive = (path) => {
+        return location.pathname.toLowerCase().startsWith(path.toLowerCase());
+    };
+
+    const displayName = user?.name || "Nama Lurah";
+    const displayRole = user?.jabatan || "Jabatan Lurah";
 
     return (
         <>
@@ -66,75 +84,82 @@ function SidebarLurah() {
 
                     <Link
                         to="/dashboardlurah"
-                        className="sidebar-menu"
+                        className={`sidebar-menu ${isActive('/dashboardlurah') ? 'active' : ''}`}
                         onClick={closeSidebar}
                     >
-                        <span className="menu-icon">⊞</span>
+                        <span className="menu-icon"><img src={dashboardicon} alt="Dashboard" /></span>
                         <span>Dashboard</span>
                     </Link>
 
                     <Link
                         to="/presensilurah"
-                        className="sidebar-menu"
+                        className={`sidebar-menu ${isActive('/presensilurah') ? 'active' : ''}`}
                         onClick={closeSidebar}
                     >
-                        <span className="menu-icon">♙</span>
+                        <span className="menu-icon"><img src={presensiicon} alt="Presensi" /></span>
                         <span>Presensi</span>
                     </Link>
 
                     <Link
-                        to="/kinerjapamonglurah"
-                        className="sidebar-menu"
+                        to="/kinerjalurah"
+                        className={`sidebar-menu ${isActive('/kinerjalurah') ? 'active' : ''}`}
                         onClick={closeSidebar}
                     >
-                        <span className="menu-icon">▣</span>
-                        <span>Kinerja Pamong</span>
+                        <span className="menu-icon"><img src={kinerjaicon} alt="Kinerja" /></span>
+                        <span>Kinerja</span>
                     </Link>
 
                     <Link
-                        to="/feedback"
-                        className="sidebar-menu"
+                        to="/feedbacklurah"
+                        className={`sidebar-menu ${isActive('/feedbacklurah') ? 'active' : ''}`}
                         onClick={closeSidebar}
                     >
-                        <span className="menu-icon">↗</span>
+                        <span className="menu-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <MessageSquare size={18} />
+                        </span>
                         <span>Feedback</span>
-                    </Link>
-                    <Link
-                        to="/kinerjalurah"
-                        className="sidebar-menu"
-                        onClick={closeSidebar}
-                    >
-                        <span className="menu-icon">↗</span>
-                        <span>Kinerja Lurah</span>
                     </Link>
                 </nav>
 
                 {/* Profil */}
                 <div className="sidebar-profile">
                     <div className="profile-icon">
-                        ♙
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
                     </div>
 
-                    <div>
-                        <p className="profile-name">
-                            Nama Pamong
+                    <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                        <p className="profile-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {displayName}
                         </p>
-                        <p className="profile-role">
-                            Jabatan Pamong
+                        <p className="profile-role" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {displayRole}
                         </p>
                     </div>
+                    {logout && (
+                        <button
+                            type="button"
+                            onClick={logout}
+                            title="Keluar"
+                            aria-label="Keluar"
+                            style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                        >
+                            <LogOut size={16} />
+                        </button>
+                    )}
                 </div>
-
 
                 {/* Kontak */}
                 <div className="sidebar-contact">
                     <div className="contact-title">
-                        <span>♧ KONTAK & LOKASI</span>
+                        <span><img src={servericon} alt="" /> KONTAK & LOKASI</span>
                         <span>●</span>
                     </div>
 
                     <p className="contact-location">
-                        ♧ &nbsp; Balai Kalurahan Hargomulyo
+                        <img src={marginicon} alt="" /> &nbsp; Balai Kalurahan Hargomulyo
                     </p>
 
                     <p className="contact-address">
@@ -145,9 +170,9 @@ function SidebarLurah() {
 
                     <hr />
 
-                    <p>⌕ &nbsp; 0812-3456-7890</p>
+                    <p><img src={callicon} alt="" /> &nbsp; 0812-3456-7890</p>
 
-                    <p>✉ &nbsp; hargomulyo@kulonprogokab.go.id</p>
+                    <p><img src={mailicon} alt="" /> &nbsp; hargomulyo@kulonprogokab.go.id</p>
                 </div>
             </aside>
         </>

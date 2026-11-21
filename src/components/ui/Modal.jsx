@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export default function Modal({ title, user, onClose, children, footer, busy = false, closable = false, size }) {
@@ -19,7 +20,7 @@ export default function Modal({ title, user, onClose, children, footer, busy = f
     };
   }, [onClose, busy]);
 
-  return (
+  const modalNode = (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className={`modal ${size === 'sm' ? 'modal--sm' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1} ref={ref}>
         <header className="modal__head">
@@ -41,4 +42,6 @@ export default function Modal({ title, user, onClose, children, footer, busy = f
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }
