@@ -7,7 +7,7 @@ import presensiicon from "../../assets/dashboard/person.svg";
 import kinerjaicon from "../../assets/dashboard/chart_data.svg";
 import mailicon from "../../assets/dashboard/mail.svg";
 import callicon from "../../assets/dashboard/call.svg";
-import marginicon from "../../assets/dashboard/margin.svg";
+import marginicon from "../../assets/dashboard/Margin.svg";
 import servericon from "../../assets/dashboard/Container.svg";
 import { MessageSquare, LogOut } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";

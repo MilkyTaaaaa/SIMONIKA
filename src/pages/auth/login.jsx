@@ -13,7 +13,7 @@ import {
     MessageSquare 
 } from 'lucide-react';
 import './login.css';
-import logo from '../../assets/login/LOGO UTAMA.PNG';
+import logo from '../../assets/login/LOGO UTAMA.png';
 import { useAuth } from '../../context/AuthContext';
 
 function Login() {
