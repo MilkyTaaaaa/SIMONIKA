@@ -9,7 +9,7 @@ import kegiatanicon from "../../assets/dashboard/event_note.svg";
 import servericon from "../../assets/dashboard/Container.svg";
 import mailicon from "../../assets/dashboard/mail.svg";
 import callicon from "../../assets/dashboard/call.svg";
-import marginicon from "../../assets/dashboard/margin.svg";
+import marginicon from "../../assets/dashboard/Margin.svg";
 import { useAuth } from "../../context/AuthContext";
 import { LogOut } from "lucide-react";
 
