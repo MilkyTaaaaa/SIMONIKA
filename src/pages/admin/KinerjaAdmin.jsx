@@ -219,7 +219,9 @@ function KinerjaAdmin() {
                                         type="month"
                                         className="admin-form-input"
                                         value={selectedPeriode}
-                                        onChange={(e) => setSelectedPeriode(e.target.value)}
+                                        onChange={(e) => {
+                                            if (e.target.value) setSelectedPeriode(e.target.value);
+                                        }}
                                     />
                                 </div>
 

@@ -279,7 +279,7 @@ function KinerjaLurah() {
                                     type="month"
                                     className="lurah-form-input"
                                     value={formPeriode}
-                                    onChange={(e) => setFormPeriode(e.target.value)}
+                                    onChange={(e) => e.target.value && setFormPeriode(e.target.value)}
                                     required
                                 />
                             </div>

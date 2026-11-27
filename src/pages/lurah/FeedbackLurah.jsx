@@ -334,7 +334,7 @@ function FeedbackLurah() {
                                     type="month"
                                     className="lurah-form-input"
                                     value={indivPeriode}
-                                    onChange={(e) => setIndivPeriode(e.target.value)}
+                                    onChange={(e) => e.target.value && setIndivPeriode(e.target.value)}
                                     required
                                 />
                             </div>
@@ -414,7 +414,7 @@ function FeedbackLurah() {
                                     type="month"
                                     className="lurah-form-input"
                                     value={kolekPeriode}
-                                    onChange={(e) => setKolekPeriode(e.target.value)}
+                                    onChange={(e) => e.target.value && setKolekPeriode(e.target.value)}
                                     required
                                 />
                             </div>

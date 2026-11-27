@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../config/api.js';
+import { normalizeBulan, normalizeDateIso } from '../utils/format.js';
 
 const TOKEN_KEY = 'simonika_token';
 let unauthorizedHandler = null;
@@ -71,7 +72,11 @@ function buildApiUrl(pathOrUrl, params) {
   const full = isAbs ? pathOrUrl : baseUrl + (pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`);
   const url = new URL(full, window.location.origin);
   Object.entries(params || {}).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+    if (v === undefined || v === null || v === '') return;
+    let val = v;
+    if (k === 'bulan') val = normalizeBulan(v);
+    else if (k === 'date' || k === 'date_from' || k === 'date_to') val = normalizeDateIso(v);
+    url.searchParams.set(k, val);
   });
   return url;
 }
@@ -98,12 +103,20 @@ export async function request(path, { method = 'GET', body, params, signal } = {
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body && !isForm) headers['Content-Type'] = 'application/json';
 
+  const normalizedBody = body && !isForm && typeof body === 'object' && !Array.isArray(body)
+    ? {
+        ...body,
+        ...(body.bulan !== undefined ? { bulan: normalizeBulan(body.bulan) } : {}),
+        ...(body.date !== undefined ? { date: normalizeDateIso(body.date) } : {}),
+      }
+    : body;
+
   let res;
   try {
     res = await fetch(url, {
       method,
       headers,
-      body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+      body: normalizedBody ? (isForm ? normalizedBody : JSON.stringify(normalizedBody)) : undefined,
       signal,
     });
   } catch {
