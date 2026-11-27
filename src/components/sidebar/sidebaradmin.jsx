@@ -10,7 +10,7 @@ import tukinicon from "../../assets/dashboard/calculate.svg";
 import laporanicon from "../../assets/dashboard/insert_chart.svg";
 import mailicon from "../../assets/dashboard/mail.svg";
 import callicon from "../../assets/dashboard/call.svg";
-import marginicon from "../../assets/dashboard/margin.svg";
+import marginicon from "../../assets/dashboard/Margin.svg";
 import servericon from "../../assets/dashboard/Container.svg";
 import { useAuth } from "../../context/AuthContext";
 import { LogOut } from "lucide-react";
