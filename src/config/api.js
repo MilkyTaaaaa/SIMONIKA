@@ -1,5 +1,5 @@
-// Konfigurasi API SIMONIKA. Seluruh data bisnis berasal dari database melalui backend Laravel.
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+// Konfigurasi API SIMONIKA — terhubung ke backend produksi Railway.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://simonika-production.up.railway.app/api';
 
 export const USE_MOCK_PRESENSI = false;
 export const MOCK_MODULES = [];
@@ -10,44 +10,40 @@ export const ENDPOINTS = {
     me: '/me',
     logout: '/auth/logout',
   },
-  dashboard: '/dashboard',
   pengaturan: '/pengaturan-sistem',
   master: {
     users: '/users',
     user: (id) => `/users/${id}`,
     jabatan: '/jabatan',
+    jabatanItem: (id) => `/jabatan/${id}`,
   },
   presensi: {
-    today: '/presensi/saya/hari-ini',
-    peerStatus: '/presensi/rekan/status-hari-ini',
-    summary: '/presensi/saya/rekap',
-    history: '/presensi/saya/riwayat',
-    izinQuota: '/presensi/saya/kuota-izin',
-    masuk: '/presensi/masuk',
-    pulang: '/presensi/pulang',
-    tugasLuar: '/presensi/tugas-luar',
+    list: '/presensi',
+    rekap: '/presensi/rekap',
+    hariIni: '/presensi/hari-ini',
+    datang: '/presensi/datang',
     izin: '/presensi/izin',
-    monitoringSummary: '/presensi/pemantauan/rekap',
-    monitoringList: '/presensi/pemantauan',
-    detail: (id) => `/presensi/${id}`,
+    pulangAwal: '/presensi/pulang-awal',
+    bukti: (id) => `/presensi/${id}/bukti`,
   },
-  kegiatan: {
-    list: '/kegiatan',
-    item: (id) => `/kegiatan/${id}`,
-    kirim: (id) => `/kegiatan/${id}/kirim`,
-    verifikasi: (id) => `/kegiatan/${id}/verifikasi`,
+  rencanaBulanan: '/rencana-bulanan',
+  laporanHarian: {
+    list: '/laporan-harian',
+    item: (id) => `/laporan-harian/${id}`,
+    bukti: (id) => `/laporan-harian/${id}/bukti`,
   },
-  kinerja: {
-    saya: '/kinerja/saya',
-    rekap: '/kinerja/rekap',
-    tukin: '/kinerja/tukin',
-    detail: (userId) => `/kinerja/${userId}`,
+  monitoring: '/monitoring/bulanan',
+  feedback: '/feedback',
+  laporanIntervensi: '/laporan-intervensi',
+  tukin: {
+    index: '/tukin',
+    preview: '/tukin/preview',
+    lock: '/tukin/lock',
+    unlock: '/tukin/unlock',
   },
-  feedback: {
-    list: '/feedback',
-    baca: (id) => `/feedback/${id}/baca`,
-  },
-  laporanIntervensi: {
-    list: '/laporan-intervensi',
+  export: {
+    tukin: '/export/tukin',
+    presensi: '/export/presensi',
+    laporanHarian: '/export/laporan-harian',
   },
 };

@@ -65,13 +65,31 @@ const DEFAULT_MESSAGES = {
 export const errorMessage = (err) =>
   err instanceof ApiError ? err.message : 'Terjadi kesalahan. Coba lagi.';
 
-export async function request(path, { method = 'GET', body, params, signal } = {}) {
-  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+function buildApiUrl(pathOrUrl, params) {
+  const isAbs = /^https?:\/\//i.test(pathOrUrl);
   const baseUrl = API_BASE_URL.replace(/\/$/, '');
-  const url = new URL(baseUrl + cleanPath, window.location.origin);
+  const full = isAbs ? pathOrUrl : baseUrl + (pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`);
+  const url = new URL(full, window.location.origin);
   Object.entries(params || {}).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   });
+  return url;
+}
+
+async function parseErrorResponse(res) {
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* respons bukan JSON */
+  }
+  if (res.status === 401 && unauthorizedHandler) unauthorizedHandler();
+  const msg = (res.status < 500 && data?.message) || DEFAULT_MESSAGES[res.status] || DEFAULT_MESSAGES[500];
+  return new ApiError(res.status, msg, data);
+}
+
+export async function request(path, { method = 'GET', body, params, signal } = {}) {
+  const url = buildApiUrl(path, params);
 
   const headers = { Accept: 'application/json' };
   const token = tokenStore.get();
@@ -106,4 +124,49 @@ export async function request(path, { method = 'GET', body, params, signal } = {
     throw new ApiError(res.status, msg, data);
   }
   return data;
+}
+
+export async function fetchBlob(pathOrUrl, { params, signal, accept = '*/*' } = {}) {
+  const url = buildApiUrl(pathOrUrl, params);
+  const headers = { Accept: accept };
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let res;
+  try {
+    res = await fetch(url, { method: 'GET', headers, signal });
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    throw new ApiError(0, DEFAULT_MESSAGES[0]);
+  }
+
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const filename = match ? decodeURIComponent(match[1]) : null;
+
+  return {
+    blob,
+    mimeType: blob.type || res.headers.get('Content-Type') || 'application/octet-stream',
+    filename,
+  };
+}
+
+export async function downloadBlob(path, { params, defaultFilename = 'export.csv' } = {}) {
+  const { blob, filename } = await fetchBlob(path, { params });
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename || defaultFilename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }

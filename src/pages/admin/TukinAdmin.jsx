@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import DashboardLayoutAdmin from '../../components/DashboardLayoutAdmin';
-import { Sliders, X, CheckCircle2 } from 'lucide-react';
+import { Sliders, X, CheckCircle2, Lock, Unlock, AlertTriangle } from 'lucide-react';
 import { kinerjaService } from '../../services/kinerjaService';
 import { pengaturanService } from '../../services/pengaturanService';
 import { errorMessage } from '../../services/apiClient';
@@ -19,6 +19,10 @@ function TukinAdmin() {
     const [tiers, setTiers] = useState([]);
     const [rows, setRows] = useState([]);
     const [periodeLabel, setPeriodeLabel] = useState('');
+    const [bulan, setBulan] = useState(() => new Date().toISOString().slice(0, 7));
+    const [isLocked, setIsLocked] = useState(false);
+    const [lockConfirmAction, setLockConfirmAction] = useState(null); // 'lock' | 'unlock' | null
+    const [lockSubmitting, setLockSubmitting] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -34,9 +38,10 @@ function TukinAdmin() {
         setLoading(true);
         setError(null);
         try {
-            const res = await kinerjaService.getTukin();
+            const res = await kinerjaService.getTukin({ bulan });
             setRows(res?.data ?? []);
-            setPeriodeLabel(res?.periodeLabel || '');
+            setPeriodeLabel(res?.periodeLabel || bulan);
+            setIsLocked(Boolean(res?.isLocked));
             if (res?.konfigurasi) {
                 setBobotPresensi(res.konfigurasi.bobot_presensi ?? 30);
                 setBobotKinerja(res.konfigurasi.bobot_kinerja ?? 70);
@@ -47,11 +52,31 @@ function TukinAdmin() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [bulan]);
 
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    const handleLockUnlock = async () => {
+        if (!lockConfirmAction || lockSubmitting) return;
+        setLockSubmitting(true);
+        try {
+            if (lockConfirmAction === 'lock') {
+                const res = await kinerjaService.lockTukin(bulan);
+                showToast(res?.message || `TUKIN periode ${periodeLabel || bulan} berhasil dikunci.`);
+            } else {
+                const res = await kinerjaService.unlockTukin(bulan);
+                showToast(res?.message || `Penguncian TUKIN periode ${periodeLabel || bulan} berhasil dibuka.`);
+            }
+            await loadData();
+        } catch (err) {
+            showToast(errorMessage(err));
+        } finally {
+            setLockConfirmAction(null);
+            setLockSubmitting(false);
+        }
+    };
 
     const totalBobot = Number(bobotPresensi) + Number(bobotKinerja);
 
@@ -65,12 +90,12 @@ function TukinAdmin() {
                 bobot_kinerja: Number(bobotKinerja),
                 tukin_tiers: tiers,
             });
-            setModalOpen(false);
             showToast('Konfigurasi bobot dan aturan konversi TUKIN berhasil disimpan ke database.');
             await loadData();
         } catch (err) {
             showToast(errorMessage(err));
         } finally {
+            setModalOpen(false);
             setSubmitting(false);
         }
     };
@@ -106,22 +131,68 @@ function TukinAdmin() {
                     </div>
                 )}
 
-                <div className="admin-header-card">
+                <div className="admin-header-card" style={{ flexWrap: 'wrap', gap: '16px' }}>
                     <div>
-                        <h1 className="admin-header-title">Kalkulasi TUKIN &amp; Evaluasi SOTK</h1>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <h1 className="admin-header-title">Kalkulasi TUKIN &amp; Evaluasi SOTK</h1>
+                            {!loading && !error && (
+                                <span className={isLocked ? 'badge-status-green' : 'badge-status-amber'} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                    {isLocked ? <Lock size={12} /> : <Unlock size={12} />}
+                                    <span>{isLocked ? 'Terkunci (Final)' : 'Belum Dikunci (Estimasi)'}</span>
+                                </span>
+                            )}
+                        </div>
                         <p className="admin-header-subtitle">
-                            Komponen TUKIN Pamong: Bobot {bobotPresensi}% Presensi + {bobotKinerja}% Capaian Kinerja SOTK ({periodeLabel || 'Periode Berjalan'}).
+                            Komponen TUKIN Pamong: Bobot {bobotPresensi}% Presensi + {bobotKinerja}% Capaian Kinerja SOTK ({periodeLabel || bulan}).
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        className="btn-teal"
-                        onClick={() => setModalOpen(true)}
-                    >
-                        <Sliders size={16} />
-                        <span>Atur Bobot TUKIN</span>
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <input
+                            type="month"
+                            className="admin-form-input"
+                            style={{ width: 'auto', minWidth: '155px' }}
+                            value={bulan}
+                            onChange={(e) => {
+                                if (e.target.value) {
+                                    setBulan(e.target.value);
+                                    setCurrentPage(1);
+                                }
+                            }}
+                            aria-label="Pilih periode bulan TUKIN"
+                            disabled={loading || lockSubmitting}
+                        />
+                        {isLocked ? (
+                            <button
+                                type="button"
+                                className="btn-outline-cancel"
+                                onClick={() => setLockConfirmAction('unlock')}
+                                disabled={loading || lockSubmitting}
+                            >
+                                <Unlock size={16} />
+                                <span>{lockSubmitting ? 'Memproses...' : 'Buka Kunci TUKIN'}</span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                className="btn-danger-red"
+                                onClick={() => setLockConfirmAction('lock')}
+                                disabled={loading || lockSubmitting}
+                            >
+                                <Lock size={16} />
+                                <span>{lockSubmitting ? 'Memproses...' : 'Kunci TUKIN'}</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="btn-teal"
+                            onClick={() => setModalOpen(true)}
+                            disabled={lockSubmitting}
+                        >
+                            <Sliders size={16} />
+                            <span>Atur Bobot TUKIN</span>
+                        </button>
+                    </div>
                 </div>
 
                 {loading && <LoadingState label="Memuat kalkulasi TUKIN..." />}
@@ -441,6 +512,60 @@ function TukinAdmin() {
                                     </button>
                                 </div>
                             </form>
+                        </div>
+                    </div>,
+                    document.body
+                )}
+
+                {lockConfirmAction && createPortal(
+                    <div className="admin-modal-overlay" onClick={() => !lockSubmitting && setLockConfirmAction(null)}>
+                        <div className="admin-modal-dialog" style={{ maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+                            <div className="admin-modal-header">
+                                <h2 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <AlertTriangle size={18} color={lockConfirmAction === 'lock' ? '#dc2626' : '#d97706'} />
+                                    <span>{lockConfirmAction === 'lock' ? 'Konfirmasi Kunci TUKIN' : 'Konfirmasi Buka Kunci TUKIN'}</span>
+                                </h2>
+                                <button
+                                    type="button"
+                                    className="admin-modal-close"
+                                    onClick={() => !lockSubmitting && setLockConfirmAction(null)}
+                                    disabled={lockSubmitting}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
+                            <div className="admin-modal-body">
+                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.55 }}>
+                                    {lockConfirmAction === 'lock'
+                                        ? `Anda akan mengunci kalkulasi TUKIN periode ${periodeLabel || bulan}. Setelah dikunci, data TUKIN untuk periode ini menjadi status final.`
+                                        : `Anda akan membuka kembali penguncian TUKIN periode ${periodeLabel || bulan} agar dapat dihitung ulang.`}
+                                </p>
+                            </div>
+                            <div className="admin-modal-footer">
+                                <button
+                                    type="button"
+                                    className="btn-outline-cancel"
+                                    onClick={() => setLockConfirmAction(null)}
+                                    disabled={lockSubmitting}
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    className={lockConfirmAction === 'lock' ? 'btn-danger-red' : 'btn-teal'}
+                                    onClick={handleLockUnlock}
+                                    disabled={lockSubmitting}
+                                >
+                                    {lockConfirmAction === 'lock' ? <Lock size={16} /> : <Unlock size={16} />}
+                                    <span>
+                                        {lockSubmitting
+                                            ? 'Memproses...'
+                                            : lockConfirmAction === 'lock'
+                                                ? 'Ya, Kunci TUKIN'
+                                                : 'Ya, Buka Kunci'}
+                                    </span>
+                                </button>
+                            </div>
                         </div>
                     </div>,
                     document.body

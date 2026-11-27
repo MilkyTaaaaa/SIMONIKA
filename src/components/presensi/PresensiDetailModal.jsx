@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
-import { X, Image as ImageIcon } from 'lucide-react';
+import { X } from 'lucide-react';
 import { LoadingState, ErrorState } from '../ui/States.jsx';
+import { AuthenticatedBuktiPreview } from '../ui/AuthenticatedBukti.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { presensiService } from '../../services/presensiService.js';
 
@@ -10,19 +11,20 @@ export default function PresensiDetailModal({ id, item: initialItem, onClose }) 
     [id]
   );
 
-  const data = initialItem || fetchedData;
+  const data = fetchedData || initialItem;
 
-  const nama = data?.nama || data?.name || 'Nama Lengkap';
-  const jabatan = data?.jabatan || 'Jabatan';
-  const jenisPresensi = data?.jenisPresensi || data?.jenis || 'Hadir';
-  const tanggal = data?.tanggal || '2 Oktober 2026';
-  const statusLabel = data?.statusLabel || data?.status || 'Tepat Waktu';
-  const jamMasuk = data?.jamMasuk || data?.jam || '07.32 WIB';
-  const jamPulang = data?.jamPulang || '-';
-  const lokasi = data?.lokasi || (jenisPresensi === 'Cuti' ? '-' : 'Kantor Kalurahan Hargomulyo');
-  const validasiGps = data?.validasiGps || (jenisPresensi === 'Cuti' ? '-' : 'Valid di dalam radius kantor');
-  const alasan = data?.alasan || data?.keterangan || (jenisPresensi === 'Cuti' || statusLabel === 'Pulang Awal' ? 'Pengajuan kedinasan telah diverifikasi sesuai ketentuan yang berlaku di Kalurahan Hargomulyo.' : null);
-  const hasBukti = jenisPresensi !== 'Cuti' && statusLabel !== 'Tidak Hadir';
+  const nama = data?.nama || data?.name || '—';
+  const jabatan = data?.jabatan || '—';
+  const jenisPresensi = data?.jenisPresensi || data?.jenisLabel || data?.jenis || '—';
+  const tanggal = data?.tanggal || '—';
+  const statusLabel = data?.statusLabel || data?.status || '—';
+  const jamMasuk = data?.jamMasuk || data?.jam || '—';
+  const jamPulang = data?.jamPulang || '—';
+  const lokasi = data?.lokasi || '—';
+  const validasiGps = data?.validasiGps || '—';
+  const alasan = data?.alasan || data?.detail || data?.keterangan || null;
+  const fotoUrl = typeof data?.foto === 'string' ? data.foto : data?.lampiran?.url || null;
+  const hasBukti = Boolean(fotoUrl);
 
   const isGreenStatus = ['Tepat Waktu', 'Pulang Awal', 'hadir', 'Hadir'].includes(statusLabel);
   const isRedStatus = ['Terlambat', 'terlambat', 'Tidak Hadir'].includes(statusLabel);
@@ -176,27 +178,11 @@ export default function PresensiDetailModal({ id, item: initialItem, onClose }) 
                       <hr style={{ border: 'none', borderTop: '1px solid #f1f5f9', margin: 0 }} />
                       <div>
                         <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Bukti Presensi</p>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                          <div style={{ 
-                            width: '100px', 
-                            height: '75px', 
-                            background: '#f8fafc', 
-                            border: '1px solid #cbd5e1', 
-                            borderRadius: '10px', 
-                            display: 'flex', 
-                            flexDirection: 'column', 
-                            alignItems: 'center', 
-                            justifyContent: 'center',
-                            gap: '4px',
-                            color: '#64748b'
-                          }}>
-                            <ImageIcon size={22} />
-                            <span style={{ fontSize: '10px', fontWeight: 500 }}>Pratinjau foto</span>
-                          </div>
-                          <span style={{ fontSize: '12px', color: '#64748b' }}>
-                            Foto selfie yang tersimpan saat presensi datang.
-                          </span>
-                        </div>
+                        <AuthenticatedBuktiPreview
+                          url={fotoUrl}
+                          alt={`Bukti Presensi ${nama}`}
+                          imageStyle={{ maxWidth: '280px', maxHeight: '200px' }}
+                        />
                       </div>
                     </>
                   )}

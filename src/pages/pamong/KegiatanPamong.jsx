@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import DashboardLayout from '../../components/DashboardLayout';
+import { AuthenticatedBuktiButton } from '../../components/ui/AuthenticatedBukti';
 import {
     Plus,
     ArrowLeft,
@@ -210,7 +211,7 @@ function KegiatanPamong() {
                                 onClick={() => setViewMode('form')}
                             >
                                 <Plus size={18} />
-                                <span>+ Tambah Kegiatan</span>
+                                <span>Tambah Kegiatan</span>
                             </button>
                         </div>
 
@@ -289,9 +290,12 @@ function KegiatanPamong() {
                                                                 <td>{act.lokasi || '—'}</td>
                                                                 <td>
                                                                     {act.buktiUrl ? (
-                                                                        <a href={act.buktiUrl} target="_blank" rel="noreferrer" style={{ color: '#008eaa', fontWeight: 500 }}>
-                                                                            {act.buktiNama || 'Lihat Bukti'}
-                                                                        </a>
+                                                                        <AuthenticatedBuktiButton
+                                                                            url={act.buktiUrl}
+                                                                            label={act.buktiNama || 'Lihat Bukti'}
+                                                                            title={`Bukti Kegiatan - ${act.nama}`}
+                                                                            style={{ fontWeight: 500 }}
+                                                                        />
                                                                     ) : (
                                                                         <span style={{ color: '#64748b' }}>{act.bukti || '—'}</span>
                                                                     )}

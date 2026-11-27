@@ -220,5 +220,15 @@ class SimonikaApiTest extends TestCase
         $this->getJson('/api/feedback')
             ->assertOk()
             ->assertJsonCount(1, 'data');
+
+        $this->actingAs($this->admin, 'sanctum');
+
+        $this->getJson('/api/laporan-intervensi')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        $this->getJson('/api/kinerja/rekap')
+            ->assertOk()
+            ->assertJsonStructure(['evaluasiLurah' => ['nama', 'skor', 'presensiLurahPersen', 'rataRataKinerjaPamong', 'feedbackPersen']]);
     }
 }

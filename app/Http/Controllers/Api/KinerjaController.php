@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Feedback;
 use App\Models\Kegiatan;
 use App\Models\PengaturanSistem;
 use App\Models\User;
@@ -93,12 +94,46 @@ class KinerjaController extends Controller
         }
 
         $users = $query->orderBy('name')->get();
-        $rows = (new KinerjaCalculator)->hitungBanyak($users, $bulan);
+        $calc = new KinerjaCalculator;
+        $rows = $calc->hitungBanyak($users, $bulan);
+
+        $lurah = User::where('role', 'lurah')->where('is_aktif', true)->first();
+        $evaluasiLurah = null;
+        if ($lurah) {
+            $pamongUsers = User::with('jabatan')->where('role', 'pamong')->where('is_aktif', true)->get();
+            $pamongKinerja = $calc->hitungBanyak($pamongUsers, $bulan);
+            $rataPamong = $pamongKinerja->count() > 0 ? round($pamongKinerja->avg('kinerjaPersen'), 1) : 0;
+            $lurahStats = $calc->hitung($lurah, $bulan);
+            $presensiLurah = $lurahStats['presensiPersen'] ?? 0;
+
+            $pamongDiberiFeedback = Feedback::where('lurah_id', $lurah->id)
+                ->where('periode', $bulan->format('Y-m'))
+                ->with('penerima')
+                ->get()
+                ->pluck('penerima')
+                ->flatten()
+                ->pluck('id')
+                ->unique()
+                ->count();
+            $feedbackPersen = $pamongUsers->count() > 0
+                ? min(100, round($pamongDiberiFeedback / $pamongUsers->count() * 100, 1))
+                : 0;
+
+            $evaluasiLurah = [
+                'nama' => $lurah->name,
+                'jabatan' => $lurah->jabatan?->nama_lokal ?? 'Lurah',
+                'skor' => round(0.30 * $presensiLurah + 0.65 * $rataPamong + 0.05 * $feedbackPersen, 1),
+                'presensiLurahPersen' => $presensiLurah,
+                'rataRataKinerjaPamong' => $rataPamong,
+                'feedbackPersen' => $feedbackPersen,
+            ];
+        }
 
         return response()->json([
             'periode' => $bulan->format('Y-m'),
             'periodeLabel' => $bulan->copy()->locale('id')->translatedFormat('F Y'),
             'data' => $rows,
+            'evaluasiLurah' => $evaluasiLurah,
         ]);
     }
 

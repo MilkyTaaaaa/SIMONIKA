@@ -71,6 +71,20 @@ export const dataMasterService = {
     return fetchJabatan();
   },
 
+  async updateJabatan(id, payload) {
+    try {
+      return await request(E.jabatanItem(id), {
+        method: 'PUT',
+        body: {
+          nama_lokal: payload.nama_lokal,
+          beban_kerja_minimal_bulanan: Number(payload.beban_kerja_minimal_bulanan),
+        },
+      });
+    } catch (e) {
+      return remapErrors(e);
+    }
+  },
+
   async list({ page = 1, perPage = 8, search = '', role } = {}) {
     const [users, jabatan] = await Promise.all([
       request(E.users, { params: role ? { role } : undefined }),
@@ -94,7 +108,9 @@ export const dataMasterService = {
         name: p.nama,
         nip: p.nip || null,
         role: p.role,
-        jabatan_id: p.jabatanId ?? (p.jabatan ? await resolveJabatanId(p.jabatan) : null),
+        jabatan_id: p.role === 'pamong'
+          ? (p.jabatanId ?? (p.jabatan ? await resolveJabatanId(p.jabatan) : null))
+          : null,
         padukuhan: p.wilayah || null,
         pagu_tukin: p.paguTukin ?? 0,
       };

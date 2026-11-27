@@ -137,7 +137,7 @@ function Login() {
                                 type="text"
                                 id="username"
                                 name="username"
-                                placeholder="Pamong123"
+                                placeholder="Username"
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
                                 autoComplete="username"
@@ -154,7 +154,7 @@ function Login() {
                                     type={showPassword ? 'text' : 'password'}
                                     id="password"
                                     name="password"
-                                    placeholder="pwPamong123"
+                                    placeholder="Password"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     autoComplete="current-password"

@@ -9,7 +9,7 @@ import "./lurah.css";
 
 function DashboardLurah() {
     const { time, date } = useClock();
-    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard(), []);
+    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard('lurah'), []);
 
     const pengaturan = data?.pengaturan;
     const rekap = data?.rekapHariIni || {};

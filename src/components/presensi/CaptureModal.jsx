@@ -25,7 +25,9 @@ export default function CaptureModal({ mode, user, onClose, onSuccess }) {
 
   useEffect(() => {
     geo.refresh();
-    pengaturanService.getPengaturan().then(setPengaturan).catch(() => {});
+    if (user?.role === 'admin') {
+      pengaturanService.getPengaturan().then(setPengaturan).catch(() => {});
+    }
     /* eslint-disable-next-line */
   }, []);
 

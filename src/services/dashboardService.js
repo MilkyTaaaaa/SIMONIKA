@@ -1,6 +1,169 @@
 import { ENDPOINTS } from '../config/api.js';
 import { request } from './apiClient.js';
+import { presensiService } from './presensiService.js';
+import { todayIso } from '../utils/format.js';
 
 export const dashboardService = {
-  getDashboard: () => request(ENDPOINTS.dashboard),
+  async getDashboard(role) {
+    const today = todayIso();
+    const bulan = today.slice(0, 7);
+
+    if (role === 'admin') {
+      const [usersRes, todayRes, monRes, pengRes] = await Promise.all([
+        request(ENDPOINTS.master.users),
+        request(ENDPOINTS.presensi.list, { params: { date_from: today, date_to: today, per_page: 100 } }),
+        request(ENDPOINTS.monitoring, { params: { bulan } }).catch(() => null),
+        request(ENDPOINTS.pengaturan).catch(() => null),
+      ]);
+
+      const aparatur = (usersRes?.data ?? []).filter((u) => u.role === 'pamong' || u.role === 'lurah');
+      const todayRows = todayRes?.data ?? [];
+      const tepatWaktu = todayRows.filter((r) => r.type === 'datang' && !r.is_terlambat).length;
+      const terlambat = todayRows.filter((r) => r.type === 'datang' && r.is_terlambat).length;
+      const izin = todayRows.filter((r) => r.type === 'izin').length;
+      const tugasLuar = todayRows.filter((r) => r.type === 'tugas_luar').length;
+
+      const monRows = monRes?.data ?? [];
+      const totalTarget = monRows.reduce((s, r) => s + (r.target_kegiatan ?? 0), 0);
+      const totalRealisasi = monRows.reduce((s, r) => s + (r.realisasi_kegiatan ?? 0), 0);
+      const capaianPersen = totalTarget > 0 ? Math.min(100, Math.round((totalRealisasi / totalTarget) * 1000) / 10) : 0;
+
+      return {
+        role: 'admin',
+        pengaturan: pengRes,
+        statistik: {
+          totalAparatur: aparatur.length,
+          hadirHariIni: tepatWaktu + terlambat + tugasLuar,
+          tepatWaktu,
+          terlambat,
+          izin,
+          tugasLuar,
+          totalTarget,
+          totalRealisasi,
+          capaianPersen,
+          periodeLabel: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date()),
+          bobotPresensi: 30,
+          bobotKinerja: 70,
+        },
+      };
+    }
+
+    if (role === 'lurah') {
+      const [hariIniRes, monRes, tukinRes, fbRes] = await Promise.all([
+        request(ENDPOINTS.presensi.hariIni),
+        request(ENDPOINTS.monitoring, { params: { bulan } }),
+        request(ENDPOINTS.tukin.preview, { params: { bulan } }).catch(() => null),
+        request(ENDPOINTS.feedback, { params: { bulan } }).catch(() => ({ jumlah_bulan_ini: 0, data: [] })),
+      ]);
+
+      const hariIniRows = hariIniRes?.data ?? [];
+      const hadir = hariIniRows.filter((r) => r.status === 'Hadir di Kantor').length;
+      const tugasLuar = hariIniRows.filter((r) => r.status === 'Tugas Luar').length;
+      const izin = hariIniRows.filter((r) => r.status === 'Izin').length;
+
+      const monRows = monRes?.data ?? [];
+      const totalTarget = monRows.reduce((s, r) => s + (r.target_kegiatan ?? 0), 0);
+      const totalRealisasi = monRows.reduce((s, r) => s + (r.realisasi_kegiatan ?? 0), 0);
+      const rataRataCapaian = monRes?.ringkasan?.rata_rata_kinerja ?? 0;
+
+      const lurahRow = (tukinRes?.data ?? []).find((r) => r.role === 'lurah');
+      const feedbackMin = tukinRes?.target_minimal_feedback_lurah ?? 5;
+      const feedbackJumlah = fbRes?.jumlah_bulan_ini ?? (fbRes?.data ?? []).length;
+      const feedbackPersen = lurahRow?.persentase_feedback_lurah ?? (feedbackMin > 0 ? Math.min(100, Math.round((feedbackJumlah / feedbackMin) * 100)) : 0);
+
+      return {
+        role: 'lurah',
+        rekapHariIni: {
+          totalAparatur: hariIniRows.length || (monRes?.ringkasan?.total_pamong ?? 0),
+          hadir,
+          terlambat: 0,
+          izin,
+          tugasLuar,
+        },
+        ringkasanKinerja: {
+          totalTarget,
+          totalRealisasi,
+          rataRataCapaian,
+        },
+        pamongList: monRows.map((p) => ({
+          userId: p.user_id,
+          name: p.nama,
+          jabatan: p.jabatan || 'Pamong',
+          target: p.target_kegiatan ?? 0,
+          realisasi: p.realisasi_kegiatan ?? 0,
+          capaian: `${p.persentase_kinerja ?? 0}%`,
+        })),
+        evaluasiLurah: {
+          skor: lurahRow?.skor_akhir ?? 0,
+          presensiLurahPersen: lurahRow?.persentase_presensi ?? 0,
+          rataRataKinerjaPamong: rataRataCapaian,
+          feedbackPersen,
+        },
+        feedbackBulanIni: {
+          jumlah: feedbackJumlah,
+          persen: feedbackPersen,
+        },
+      };
+    }
+
+    // Pamong
+    const [todayState, summary, peerRes, lapRes, fbRes] = await Promise.all([
+      presensiService.getMyToday(),
+      presensiService.getMySummary({ bulan }),
+      presensiService.getPeerStatus().catch(() => ({ items: [] })),
+      request(ENDPOINTS.laporanHarian.list, { params: { bulan, per_page: 5 } }).catch(() => ({ data: [] })),
+      request(ENDPOINTS.feedback, { params: { bulan } }).catch(() => ({ data: [] })),
+    ]);
+
+    const agendaList = (lapRes?.data ?? []).map((k) => {
+      const d = k.date ? new Date(`${k.date}T00:00:00`) : new Date();
+      return {
+        id: k.id,
+        day: String(d.getDate()).padStart(2, '0'),
+        month: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(d),
+        title: k.realisasi_kegiatan,
+        desc: k.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Laporan Harian Pamong',
+      };
+    });
+
+    const rekanList = (peerRes?.items ?? []).slice(0, 6).map((p) => {
+      const parts = String(p.nama || '').trim().split(/\s+/);
+      const initials = `${parts[0]?.[0] || ''}${parts[1]?.[0] || ''}`.toUpperCase() || 'AP';
+      return {
+        id: p.id,
+        initials,
+        name: p.nama,
+        role: p.jabatan,
+        timeStatus: `${p.jamDatang || '—'} • ${p.statusLabel}`,
+        agenda: p.agenda || p.lokasi || '—',
+      };
+    });
+
+    const feedbackTerbaru = (fbRes?.data ?? []).slice(0, 3).map((f) => ({
+      id: f.id,
+      catatan: f.catatan,
+      tanggal: f.created_at ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(f.created_at)) : '—',
+      author: f.nama_lurah || 'Lurah',
+    }));
+
+    return {
+      role: 'pamong',
+      presensiHariIni: todayState.datang || todayState.tugasLuar || todayState.izin
+        ? {
+            jenis: todayState.datang ? 'hadir' : todayState.tugasLuar ? 'tugas_luar' : 'izin',
+            statusLabel: todayState.statusLabel,
+            jamMasuk: todayState.datang?.waktu || null,
+            jamPulang: todayState.pulang?.waktu || null,
+          }
+        : null,
+      kinerja: {
+        totalHadir: summary.totalHadir,
+        hariKerja: summary.totalHariKerja,
+        izin: summary.izin,
+      },
+      agendaList,
+      rekanList,
+      feedbackTerbaru,
+    };
+  },
 };

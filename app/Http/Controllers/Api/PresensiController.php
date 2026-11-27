@@ -226,10 +226,17 @@ class PresensiController extends Controller
         $rules = PresensiRules::fromDatabase();
         $maxKb = (int) $rules->pengaturan->max_ukuran_file_mb * 1024;
 
+        $request->merge([
+            'lokasi' => $request->input('lokasi') ?? $request->input('instansi'),
+        ]);
+
         $validated = $request->validate([
             'lokasi' => 'required|string|max:255',
             'keterangan' => 'required|string|max:1000',
+            'nomorSpt' => 'nullable|string|max:100',
             'lampiran' => "nullable|file|mimes:pdf,jpg,jpeg,png|max:{$maxKb}",
+            'dokumen' => "nullable|file|mimes:pdf,jpg,jpeg,png|max:{$maxKb}",
+            'foto' => "nullable|file|mimes:jpg,jpeg,png,webp|max:{$maxKb}",
         ]);
 
         $now = now();
@@ -239,8 +246,11 @@ class PresensiController extends Controller
             return response()->json(['message' => 'Anda sudah memiliki catatan presensi hari ini.'], 422);
         }
 
-        $file = $request->file('lampiran');
+        $file = $request->file('lampiran') ?? $request->file('dokumen') ?? $request->file('foto');
         $path = $this->storeUpload($file, 'presensi/lampiran');
+        $keterangan = ! empty($validated['nomorSpt'])
+            ? "[SPT: {$validated['nomorSpt']}] {$validated['keterangan']}"
+            : $validated['keterangan'];
 
         $presensi = Presensi::create([
             'user_id' => $request->user()->id,
@@ -248,7 +258,7 @@ class PresensiController extends Controller
             'jenis' => 'tugas_luar',
             'jam_masuk' => $now->format('H:i:s'),
             'lokasi_tugas' => $validated['lokasi'],
-            'keterangan' => $validated['keterangan'],
+            'keterangan' => $keterangan,
             'lampiran' => $path,
             'lampiran_nama' => $file?->getClientOriginalName(),
             'verifikasi' => 'disetujui',
@@ -265,48 +275,61 @@ class PresensiController extends Controller
         $rules = PresensiRules::fromDatabase();
         $maxKb = (int) $rules->pengaturan->max_ukuran_file_mb * 1024;
 
+        $request->merge([
+            'keterangan' => $request->input('keterangan') ?? $request->input('alasan'),
+        ]);
+
         $validated = $request->validate([
             'jenis' => 'required|in:izin,sakit,cuti',
             'keterangan' => 'required|string|max:1000',
             'tanggal' => 'nullable|date',
+            'tanggalMulai' => 'nullable|date',
+            'tanggalSelesai' => 'nullable|date|after_or_equal:tanggalMulai',
             'lampiran' => "nullable|file|mimes:pdf,jpg,jpeg,png|max:{$maxKb}",
         ]);
 
-        $tanggal = isset($validated['tanggal'])
-            ? Carbon::parse($validated['tanggal'])->toDateString()
-            : now()->toDateString();
+        $mulai = Carbon::parse($validated['tanggalMulai'] ?? $validated['tanggal'] ?? now()->toDateString())->startOfDay();
+        $selesai = Carbon::parse($validated['tanggalSelesai'] ?? $mulai->toDateString())->startOfDay();
 
-        $existing = Presensi::where('user_id', $request->user()->id)->whereDate('tanggal', $tanggal)->first();
+        $dates = [];
+        for ($d = $mulai->copy(); $d->lessThanOrEqualTo($selesai); $d->addDay()) {
+            $dates[] = $d->toDateString();
+        }
+
+        $existing = Presensi::where('user_id', $request->user()->id)->whereIn('tanggal', $dates)->first();
         if ($existing) {
-            return response()->json(['message' => 'Sudah ada catatan presensi atau izin pada tanggal tersebut.'], 422);
+            return response()->json(['message' => 'Sudah ada catatan presensi atau izin pada rentang tanggal tersebut.'], 422);
         }
 
         $terpakai = Presensi::where('user_id', $request->user()->id)
-            ->whereBetween('tanggal', [Carbon::parse($tanggal)->startOfMonth()->toDateString(), Carbon::parse($tanggal)->endOfMonth()->toDateString()])
+            ->whereBetween('tanggal', [$mulai->copy()->startOfMonth()->toDateString(), $mulai->copy()->endOfMonth()->toDateString()])
             ->whereIn('jenis', ['izin', 'sakit', 'cuti'])
             ->count();
 
         $batas = (int) $rules->pengaturan->batas_izin_sakit_per_bulan;
-        if ($terpakai >= $batas) {
-            return response()->json(['message' => "Kuota pengajuan izin/sakit/cuti bulan ini sudah mencapai batas ({$batas} kali)."], 422);
+        if ($terpakai + count($dates) > $batas) {
+            return response()->json(['message' => 'Kuota pengajuan izin/sakit/cuti bulan ini tidak mencukupi (tersisa '.max(0, $batas - $terpakai)." dari {$batas} hari)."], 422);
         }
 
         $file = $request->file('lampiran');
         $path = $this->storeUpload($file, 'presensi/lampiran');
 
-        $presensi = Presensi::create([
-            'user_id' => $request->user()->id,
-            'tanggal' => $tanggal,
-            'jenis' => $validated['jenis'],
-            'keterangan' => $validated['keterangan'],
-            'lampiran' => $path,
-            'lampiran_nama' => $file?->getClientOriginalName(),
-            'verifikasi' => 'disetujui',
-        ]);
+        $created = null;
+        foreach ($dates as $tgl) {
+            $created = Presensi::create([
+                'user_id' => $request->user()->id,
+                'tanggal' => $tgl,
+                'jenis' => $validated['jenis'],
+                'keterangan' => $validated['keterangan'],
+                'lampiran' => $path,
+                'lampiran_nama' => $file?->getClientOriginalName(),
+                'verifikasi' => 'disetujui',
+            ]);
+        }
 
         return response()->json([
             'message' => 'Pengajuan '.$validated['jenis'].' berhasil dikirim.',
-            'data' => $this->formatHistoryRow($presensi),
+            'data' => $this->formatHistoryRow($created),
         ], 201);
     }
 

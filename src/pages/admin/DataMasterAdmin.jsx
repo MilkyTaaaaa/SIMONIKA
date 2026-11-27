@@ -29,6 +29,9 @@ function DataMasterAdmin() {
     const [modalFormOpen, setModalFormOpen] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [deleteModalItem, setDeleteModalItem] = useState(null);
+    const [editingJabatan, setEditingJabatan] = useState(null);
+    const [jabatanForm, setJabatanForm] = useState({ nama_lokal: '', beban_kerja_minimal_bulanan: 0 });
+    const [jabatanError, setJabatanError] = useState('');
 
     // Form inputs state
     const [formData, setFormData] = useState({
@@ -72,6 +75,41 @@ function DataMasterAdmin() {
         loadData();
     }, [loadData]);
 
+    const handleOpenEditJabatan = (jab) => {
+        setEditingJabatan(jab);
+        setJabatanForm({
+            nama_lokal: jab.nama_lokal || jab.jabatan || '',
+            beban_kerja_minimal_bulanan: jab.target ?? 0,
+        });
+        setJabatanError('');
+    };
+
+    const handleSaveJabatan = async (e) => {
+        e.preventDefault();
+        if (!editingJabatan) return;
+        if (!jabatanForm.nama_lokal.trim()) {
+            setJabatanError('Nama jabatan wajib diisi.');
+            return;
+        }
+        setSubmitting(true);
+        setJabatanError('');
+        try {
+            await dataMasterService.updateJabatan(editingJabatan.id, {
+                nama_lokal: jabatanForm.nama_lokal.trim(),
+                beban_kerja_minimal_bulanan: Number(jabatanForm.beban_kerja_minimal_bulanan),
+            });
+            showToast('Jabatan Diperbarui', `Pengaturan jabatan ${jabatanForm.nama_lokal.trim()} berhasil disimpan.`);
+            await loadData();
+        } catch (err) {
+            const msg = errorMessage(err);
+            setJabatanError(msg);
+            showToast('Gagal Memperbarui Jabatan', msg);
+        } finally {
+            setEditingJabatan(null);
+            setSubmitting(false);
+        }
+    };
+
     const handleOpenAdd = () => {
         setEditingItem(null);
         setFormData({
@@ -89,11 +127,16 @@ function DataMasterAdmin() {
     };
 
     const handleOpenEdit = (item) => {
+        const normalizedRole = item.role ? (item.role.charAt(0).toUpperCase() + item.role.slice(1)) : 'Pamong';
         setEditingItem(item);
         setFormData({
             nama: item.nama,
-            role: item.role ? (item.role.charAt(0).toUpperCase() + item.role.slice(1)) : 'Pamong',
-            jabatan: item.jabatan || 'Carik',
+            role: normalizedRole,
+            jabatan: normalizedRole === 'Lurah'
+                ? 'Lurah'
+                : normalizedRole === 'Admin'
+                    ? 'Admin'
+                    : (item.jabatan || jabatanList[0]?.jabatan || 'Carik'),
             nip: item.nip || '',
             wilayah: item.wilayah || '',
             username: item.username,
@@ -104,6 +147,18 @@ function DataMasterAdmin() {
         setModalFormOpen(true);
     };
 
+    const handleRoleChange = (nextRole) => {
+        setFormData((prev) => ({
+            ...prev,
+            role: nextRole,
+            jabatan: nextRole === 'Lurah'
+                ? 'Lurah'
+                : nextRole === 'Admin'
+                    ? 'Admin'
+                    : (jabatanList.some((j) => j.jabatan === prev.jabatan) ? prev.jabatan : (jabatanList[0]?.jabatan || 'Carik')),
+        }));
+    };
+
     const handleSaveForm = async (e) => {
         e.preventDefault();
         if (!formData.nama.trim() || !formData.username.trim()) {
@@ -111,6 +166,7 @@ function DataMasterAdmin() {
             return;
         }
 
+        const roleLower = formData.role.toLowerCase();
         setSubmitting(true);
         try {
             if (editingItem) {
@@ -118,8 +174,10 @@ function DataMasterAdmin() {
                     nama: formData.nama,
                     nip: formData.nip,
                     wilayah: formData.wilayah,
+                    role: roleLower,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
-                    jabatan: formData.jabatan,
+                    jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
+                    jabatanId: roleLower === 'pamong' ? undefined : null,
                     password: formData.password && !formData.password.includes('•') ? formData.password : undefined,
                 }, editingItem);
                 showToast('Data Aparatur Diperbarui', `Data ${formData.nama} berhasil diperbarui.`);
@@ -129,18 +187,19 @@ function DataMasterAdmin() {
                     nip: formData.nip,
                     username: formData.username,
                     password: formData.password || 'pamong123',
-                    role: formData.role.toLowerCase(),
-                    jabatan: formData.jabatan,
+                    role: roleLower,
+                    jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
+                    jabatanId: roleLower === 'pamong' ? undefined : null,
                     wilayah: formData.wilayah,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                 });
                 showToast('Data Aparatur Ditambahkan', `Akun aparatur ${formData.nama} berhasil ditambahkan.`);
             }
-            setModalFormOpen(false);
             await loadData();
         } catch (err) {
             showToast('Gagal Menyimpan', errorMessage(err));
         } finally {
+            setModalFormOpen(false);
             setSubmitting(false);
         }
     };
@@ -153,11 +212,11 @@ function DataMasterAdmin() {
             const now = new Date();
             const timeStr = `${String(now.getHours()).padStart(2, '0')}.${String(now.getMinutes()).padStart(2, '0')}.${String(now.getSeconds()).padStart(2, '0')}`;
             showToast('Data Aparatur Dihapus', `Data aparatur berhasil dihapus pada pukul ${timeStr} WIB`);
-            setDeleteModalItem(null);
             await loadData();
         } catch (err) {
             showToast('Gagal Menghapus', errorMessage(err));
         } finally {
+            setDeleteModalItem(null);
             setSubmitting(false);
         }
     };
@@ -232,7 +291,7 @@ function DataMasterAdmin() {
                             onClick={handleOpenAdd}
                         >
                             <Plus size={16} />
-                            <span>+ Tambah Pamong</span>
+                            <span>Tambah Pamong</span>
                         </button>
                     </div>
 
@@ -332,6 +391,58 @@ function DataMasterAdmin() {
                     )}
                 </div>
 
+                {/* Master Jabatan SOTK Card */}
+                <div className="admin-section-card">
+                    <div className="admin-card-header">
+                        <div>
+                            <h3 className="admin-card-title">Pengaturan Master Jabatan &amp; Target Minimal Bulanan</h3>
+                            <p className="admin-card-subtitle">
+                                Konfigurasi nama jabatan lokal SOTK dan target beban kerja minimal kegiatan per bulan.
+                            </p>
+                        </div>
+                    </div>
+
+                    {!loading && !error && jabatanList.length === 0 ? (
+                        <EmptyState title="Belum ada data jabatan" />
+                    ) : (
+                        <div className="admin-table-container">
+                            <table className="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>KODE STANDAR</th>
+                                        <th>NAMA JABATAN</th>
+                                        <th>TARGET MINIMAL BULANAN</th>
+                                        <th>AKSI</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {jabatanList.map((jab) => (
+                                        <tr key={jab.id}>
+                                            <td>
+                                                <span style={{ fontFamily: 'monospace', color: '#475569', fontSize: '13px' }}>
+                                                    {jab.kode_standar}
+                                                </span>
+                                            </td>
+                                            <td style={{ fontWeight: 600 }}>{jab.nama_lokal || jab.jabatan}</td>
+                                            <td style={{ fontWeight: 600, color: '#008eaa' }}>{jab.target} Kegiatan / Bulan</td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="btn-view-pill"
+                                                    onClick={() => handleOpenEditJabatan(jab)}
+                                                >
+                                                    <Pencil size={13} />
+                                                    <span>Edit Jabatan</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+
                 {/* Modal 1: Tambah / Edit Aparatur (Images 11, 14, 15) */}
                 {modalFormOpen && typeof document !== 'undefined' && createPortal(
                     <div className="admin-modal-overlay" onClick={() => setModalFormOpen(false)}>
@@ -378,7 +489,7 @@ function DataMasterAdmin() {
                                                     <select 
                                                         className="admin-form-select"
                                                         value={formData.role}
-                                                        onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                                                        onChange={(e) => handleRoleChange(e.target.value)}
                                                     >
                                                         <option value="Pamong">Pamong</option>
                                                         <option value="Lurah">Lurah</option>
@@ -394,18 +505,22 @@ function DataMasterAdmin() {
                                                         className="admin-form-select"
                                                         value={formData.jabatan}
                                                         onChange={(e) => setFormData({ ...formData, jabatan: e.target.value })}
+                                                        disabled={formData.role !== 'Pamong'}
                                                     >
-                                                        {jabatanList.length > 0 ? (
+                                                        {formData.role === 'Lurah' ? (
+                                                            <option value="Lurah">Lurah</option>
+                                                        ) : formData.role === 'Admin' ? (
+                                                            <option value="Admin">Admin</option>
+                                                        ) : jabatanList.length > 0 ? (
                                                             jabatanList.map((j) => (
                                                                 <option key={j.id} value={j.jabatan}>{j.jabatan}</option>
                                                             ))
                                                         ) : (
                                                             <>
                                                                 <option value="Carik">Carik</option>
-                                                                <option value="Kasi Kemakmuran">Kasi</option>
-                                                                <option value="Kaur Tata Laksana">Kaur</option>
-                                                                <option value="Dukuh Pripih">Dukuh</option>
-                                                                <option value="Lurah">Lurah</option>
+                                                                <option value="Kasi">Kasi</option>
+                                                                <option value="Kaur">Kaur</option>
+                                                                <option value="Dukuh">Dukuh</option>
                                                             </>
                                                         )}
                                                     </select>
@@ -599,6 +714,75 @@ function DataMasterAdmin() {
                                     {submitting ? 'Menghapus...' : 'Hapus Data Aparatur'}
                                 </button>
                             </div>
+                        </div>
+                    </div>,
+                    document.body
+                )}
+
+                {/* Modal 3: Edit Jabatan SOTK */}
+                {editingJabatan && typeof document !== 'undefined' && createPortal(
+                    <div className="admin-modal-overlay" onClick={() => !submitting && setEditingJabatan(null)}>
+                        <div className="admin-modal-dialog" style={{ maxWidth: '520px' }} onClick={(e) => e.stopPropagation()}>
+                            <div className="admin-modal-header">
+                                <div>
+                                    <h3 className="admin-modal-title">Edit Pengaturan Jabatan</h3>
+                                    <p className="admin-modal-subtitle">Kode Standar: {editingJabatan.kode_standar}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="admin-modal-close"
+                                    onClick={() => !submitting && setEditingJabatan(null)}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
+                            <form onSubmit={handleSaveJabatan}>
+                                <div className="admin-modal-body">
+                                    {jabatanError && (
+                                        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 14px', fontSize: '12.5px', color: '#b91c1c' }}>
+                                            {jabatanError}
+                                        </div>
+                                    )}
+                                    <div className="admin-form-group">
+                                        <label className="admin-form-label">Nama Jabatan Lokal *</label>
+                                        <input
+                                            type="text"
+                                            className="admin-form-input"
+                                            value={jabatanForm.nama_lokal}
+                                            onChange={(e) => setJabatanForm({ ...jabatanForm, nama_lokal: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+                                    <div className="admin-form-group">
+                                        <label className="admin-form-label">Target Minimal Kegiatan Bulanan *</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            className="admin-form-input"
+                                            value={jabatanForm.beban_kerja_minimal_bulanan}
+                                            onChange={(e) => setJabatanForm({ ...jabatanForm, beban_kerja_minimal_bulanan: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+                                </div>
+                                <div className="admin-modal-footer">
+                                    <button
+                                        type="button"
+                                        className="btn-outline-cancel"
+                                        onClick={() => setEditingJabatan(null)}
+                                        disabled={submitting}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="btn-teal"
+                                        disabled={submitting}
+                                    >
+                                        {submitting ? 'Menyimpan...' : 'Simpan Jabatan'}
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>,
                     document.body

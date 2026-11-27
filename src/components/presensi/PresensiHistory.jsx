@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { History, Eye } from 'lucide-react';
 import { LoadingState, ErrorState, EmptyState } from '../ui/States.jsx';
+import { AuthenticatedBuktiButton } from '../ui/AuthenticatedBukti.jsx';
 import PresensiDetailModal from './PresensiDetailModal.jsx';
 
 export default function PresensiHistory({ data, loading, error, onRetry, title = 'Riwayat Presensi Pamong' }) {
@@ -33,7 +34,7 @@ export default function PresensiHistory({ data, loading, error, onRetry, title =
               {items.map((r) => (
                 <tr key={r.id}>
                   <td style={{ color: '#0f172a', fontWeight: 600 }}>{r.tanggal}</td>
-                  <td style={{ color: '#0f172a', fontWeight: 500 }}>{r.jamMasuk || '07:32 WIB'}</td>
+                  <td style={{ color: '#0f172a', fontWeight: 500 }}>{r.jamMasuk || '--:-- WIB'}</td>
                   <td style={{ color: r.jamPulang && r.jamPulang !== '--:-- WIB' ? '#0f172a' : '#ef4444', fontWeight: 500 }}>
                     {r.jamPulang || '--:-- WIB'}
                   </td>
@@ -44,24 +45,27 @@ export default function PresensiHistory({ data, loading, error, onRetry, title =
                         alignItems: 'center', 
                         padding: '3px 12px', 
                         borderRadius: '999px', 
-                        backgroundColor: '#dcfce7', 
-                        color: '#15803d', 
+                        backgroundColor: r.status === 'terlambat' ? '#fee2e2' : '#dcfce7', 
+                        color: r.status === 'terlambat' ? '#b91c1c' : '#15803d', 
                         fontSize: '12px', 
                         fontWeight: 600 
                       }}
                     >
-                      {r.jenis || 'Datang'}
+                      {r.statusLabel || r.jenisLabel || r.jenis}
                     </span>
                     {r.detail && <small className="block muted" style={{ marginTop: '2px' }}>{r.detail}</small>}
                   </td>
                   <td>
                     {r.lampiran?.url ? (
-                      <a href={r.lampiran.url} target="_blank" rel="noreferrer" style={{ color: '#008eaa', textDecoration: 'none', fontWeight: 600, fontSize: '12.5px' }}>
-                        {r.lampiran.label}
-                      </a>
+                      <AuthenticatedBuktiButton
+                        url={r.lampiran.url}
+                        label={r.lampiran.label || 'Lihat Bukti'}
+                        title={`Bukti Presensi - ${r.tanggal}`}
+                        style={{ fontSize: '12.5px' }}
+                      />
                     ) : (
-                      <span style={{ color: '#008eaa', cursor: 'pointer', fontWeight: 600, fontSize: '12.5px' }}>
-                        {r.lampiran?.label || 'Alasan'}
+                      <span style={{ color: '#64748b', fontWeight: 500, fontSize: '12.5px' }}>
+                        {r.lampiran?.label || '—'}
                       </span>
                     )}
                   </td>
@@ -100,19 +104,7 @@ export default function PresensiHistory({ data, loading, error, onRetry, title =
       {selectedRow && (
         <PresensiDetailModal
           id={selectedRow.id}
-          item={{
-            nama: 'Nama Lengkap',
-            jabatan: 'Jabatan',
-            jenisPresensi: selectedRow.jenis === 'Datang' ? 'Hadir' : selectedRow.jenis,
-            tanggal: selectedRow.tanggal,
-            statusLabel: selectedRow.jenis === 'Datang' ? 'Tepat Waktu' : selectedRow.jenis,
-            jamMasuk: selectedRow.jamMasuk || '07:32 WIB',
-            jamPulang: selectedRow.jamPulang || '-',
-            lokasi: 'Kantor Kalurahan Hargomulyo',
-            validasiGps: 'Valid di dalam radius kantor',
-            alasan: selectedRow.detail || 'Kehadiran kedinasan tercatat sesuai jam operasional kantor.',
-            foto: true,
-          }}
+          item={selectedRow}
           onClose={() => setSelectedRow(null)}
         />
       )}

@@ -8,6 +8,7 @@ import { dashboardService } from "../../services/dashboardService";
 import { feedbackService } from "../../services/feedbackService";
 import { errorMessage } from "../../services/apiClient";
 import { LoadingState, EmptyState, ErrorState } from "../../components/ui/States";
+import { AuthenticatedBuktiButton } from "../../components/ui/AuthenticatedBukti";
 import "./lurah.css";
 
 function KinerjaLurah() {
@@ -48,7 +49,7 @@ function KinerjaLurah() {
         try {
             const [rekapRes, dashRes, intRes] = await Promise.all([
                 kinerjaService.getRekap({ bulan: currentPeriode }),
-                dashboardService.getDashboard(),
+                dashboardService.getDashboard('lurah'),
                 feedbackService.listLaporanIntervensi(),
             ]);
             setPamongKinerjaList(rekapRes?.data ?? []);
@@ -229,9 +230,12 @@ function KinerjaLurah() {
                                                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                                                     <FileText size={16} color="#64748b" />
                                                     {keg.buktiUrl ? (
-                                                        <a href={keg.buktiUrl} target="_blank" rel="noreferrer" style={{ fontSize: '12.5px', color: '#008eaa', fontWeight: 500 }}>
-                                                            {keg.bukti}
-                                                        </a>
+                                                        <AuthenticatedBuktiButton
+                                                            url={keg.buktiUrl}
+                                                            label={keg.bukti || 'Lihat Bukti'}
+                                                            title={`Bukti Kegiatan - ${keg.nama}`}
+                                                            style={{ fontSize: '12.5px', fontWeight: 500 }}
+                                                        />
                                                     ) : (
                                                         <span style={{ fontSize: '12.5px', color: '#334155', fontWeight: 500 }}>{keg.bukti}</span>
                                                     )}

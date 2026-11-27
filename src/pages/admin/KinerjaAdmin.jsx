@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import DashboardLayoutAdmin from '../../components/DashboardLayoutAdmin';
+import { AuthenticatedBuktiButton } from '../../components/ui/AuthenticatedBukti';
 import {
     Users,
     CheckCircle2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { kinerjaService } from '../../services/kinerjaService';
 import { presensiService } from '../../services/presensiService';
+import { feedbackService } from '../../services/feedbackService';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
@@ -21,11 +23,14 @@ function KinerjaAdmin() {
     const [selectedJabatan, setSelectedJabatan] = useState('Semua Jabatan');
     const [selectedPeriode, setSelectedPeriode] = useState(currentMonth);
     const [selectedModalItem, setSelectedModalItem] = useState(null);
+    const [selectedIntervensi, setSelectedIntervensi] = useState(null);
     const [modalKegiatan, setModalKegiatan] = useState([]);
     const [modalLoading, setModalLoading] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
 
     const [rows, setRows] = useState([]);
+    const [evaluasiLurah, setEvaluasiLurah] = useState(null);
+    const [intervensiList, setIntervensiList] = useState([]);
     const [periodeLabel, setPeriodeLabel] = useState('');
     const [presensiSummary, setPresensiSummary] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -35,11 +40,14 @@ function KinerjaAdmin() {
         setLoading(true);
         setError(null);
         try {
-            const [rekapRes, sumRes] = await Promise.all([
+            const [rekapRes, sumRes, intRes] = await Promise.all([
                 kinerjaService.getRekap({ bulan: selectedPeriode }),
                 presensiService.getMonitoringSummary(),
+                feedbackService.listLaporanIntervensi().catch(() => ({ data: [] })),
             ]);
             setRows(rekapRes?.data ?? []);
+            setEvaluasiLurah(rekapRes?.evaluasiLurah || null);
+            setIntervensiList(intRes?.data ?? []);
             setPeriodeLabel(rekapRes?.periodeLabel || selectedPeriode);
             setPresensiSummary(sumRes);
         } catch (err) {
@@ -299,6 +307,82 @@ function KinerjaAdmin() {
                                 </>
                             )}
                         </div>
+
+                        {/* Section: Evaluasi Kinerja Lurah & Laporan Intervensi Lurah */}
+                        <div className="admin-section-card">
+                            <div className="admin-card-header">
+                                <div>
+                                    <h3 className="admin-card-title">Evaluasi Kinerja &amp; Laporan Intervensi Lurah</h3>
+                                    <p className="admin-card-subtitle">
+                                        Hasil evaluasi Lurah ({evaluasiLurah?.nama || 'Lurah'}) dan laporan intervensi bulanan yang diinput oleh Lurah.
+                                    </p>
+                                </div>
+                                {evaluasiLurah && (
+                                    <span className="badge-status-green" style={{ fontSize: '13px', padding: '6px 14px' }}>
+                                        Skor Evaluasi Lurah: {evaluasiLurah.skor}%
+                                    </span>
+                                )}
+                            </div>
+
+                            {evaluasiLurah && (
+                                <div className="admin-grid-3">
+                                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 16px' }}>
+                                        <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: 700, color: '#64748b' }}>PRESENSI LURAH (30%)</p>
+                                        <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>{evaluasiLurah.presensiLurahPersen}%</h4>
+                                    </div>
+                                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 16px' }}>
+                                        <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: 700, color: '#64748b' }}>RATA-RATA KINERJA PAMONG (65%)</p>
+                                        <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#008eaa' }}>{evaluasiLurah.rataRataKinerjaPamong}%</h4>
+                                    </div>
+                                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 16px' }}>
+                                        <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: 700, color: '#64748b' }}>CAKUPAN FEEDBACK LURAH (5%)</p>
+                                        <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#16a34a' }}>{evaluasiLurah.feedbackPersen}%</h4>
+                                    </div>
+                                </div>
+                            )}
+
+                            {intervensiList.length === 0 ? (
+                                <EmptyState title="Belum ada laporan intervensi dari Lurah" message="Laporan intervensi yang diinput Lurah akan tampil di sini." />
+                            ) : (
+                                <div className="admin-table-container">
+                                    <table className="admin-table">
+                                        <thead>
+                                            <tr>
+                                                <th>PERIODE</th>
+                                                <th>TANGGAL DIBUAT</th>
+                                                <th>PENULIS</th>
+                                                <th>RINGKASAN INTERVENSI</th>
+                                                <th>KENDALA UTAMA</th>
+                                                <th>STATUS</th>
+                                                <th>AKSI</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {intervensiList.map((item) => (
+                                                <tr key={item.id}>
+                                                    <td style={{ fontWeight: 600 }}>{item.periode}</td>
+                                                    <td style={{ whiteSpace: 'nowrap' }}>{item.tanggal}</td>
+                                                    <td>{item.penulis}</td>
+                                                    <td style={{ maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.ringkasan}</td>
+                                                    <td style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.kendala}</td>
+                                                    <td><span className="badge-status-green">{item.status}</span></td>
+                                                    <td>
+                                                        <button
+                                                            type="button"
+                                                            className="btn-view-pill"
+                                                            onClick={() => setSelectedIntervensi(item)}
+                                                        >
+                                                            <Eye size={14} />
+                                                            <span>Lihat</span>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
                     </>
                 )}
 
@@ -388,7 +472,11 @@ function KinerjaAdmin() {
                                                             <td>{row.nama}</td>
                                                             <td>
                                                                 {row.buktiUrl ? (
-                                                                    <a href={row.buktiUrl} target="_blank" rel="noreferrer" style={{ color: '#008eaa' }}>{row.bukti}</a>
+                                                                    <AuthenticatedBuktiButton
+                                                                        url={row.buktiUrl}
+                                                                        label={row.bukti || 'Lihat Bukti'}
+                                                                        title={`Bukti Kegiatan - ${row.nama}`}
+                                                                    />
                                                                 ) : (
                                                                     <span>{row.bukti}</span>
                                                                 )}
@@ -415,6 +503,48 @@ function KinerjaAdmin() {
                                     <ArrowLeft size={14} />
                                     <span>Kembali ke Rekap Kinerja</span>
                                 </button>
+                            </div>
+                        </div>
+                    </div>,
+                    document.body
+                )}
+
+                {selectedIntervensi && typeof document !== 'undefined' && createPortal(
+                    <div className="admin-modal-overlay" onClick={() => setSelectedIntervensi(null)}>
+                        <div className="admin-modal-dialog" onClick={(e) => e.stopPropagation()}>
+                            <div className="admin-modal-header">
+                                <div>
+                                    <h3 className="admin-modal-title">Detail Laporan Intervensi Lurah</h3>
+                                    <p className="admin-modal-subtitle">Periode {selectedIntervensi.periode} • {selectedIntervensi.tanggal}</p>
+                                </div>
+                                <button type="button" className="admin-modal-close" onClick={() => setSelectedIntervensi(null)}>
+                                    <X size={20} />
+                                </button>
+                            </div>
+                            <div className="admin-modal-body">
+                                <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', backgroundColor: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    <div>
+                                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>RINGKASAN INTERVENSI</span>
+                                        <p style={{ margin: '4px 0 0 0', fontSize: '13.5px', color: '#0f172a', lineHeight: 1.5 }}>{selectedIntervensi.ringkasan}</p>
+                                    </div>
+                                    <div>
+                                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>KENDALA UTAMA</span>
+                                        <p style={{ margin: '4px 0 0 0', fontSize: '13.5px', color: '#0f172a', lineHeight: 1.5 }}>{selectedIntervensi.kendala}</p>
+                                    </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+                                        <div>
+                                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>OUTPUT</span>
+                                            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#334155' }}>{selectedIntervensi.output}</p>
+                                        </div>
+                                        <div>
+                                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>OUTCOME</span>
+                                            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#334155' }}>{selectedIntervensi.outcome}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="admin-modal-footer">
+                                <button type="button" className="btn-outline-cancel" onClick={() => setSelectedIntervensi(null)}>Tutup</button>
                             </div>
                         </div>
                     </div>,

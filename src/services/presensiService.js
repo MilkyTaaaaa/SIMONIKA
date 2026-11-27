@@ -1,5 +1,6 @@
 import { ENDPOINTS } from '../config/api.js';
 import { request } from './apiClient.js';
+import { todayIso } from '../utils/format.js';
 
 const E = ENDPOINTS.presensi;
 
@@ -7,22 +8,240 @@ const toForm = (payload) => {
   const fd = new FormData();
   Object.entries(payload).forEach(([k, v]) => {
     if (v === undefined || v === null || v === '') return;
-    fd.append(k, v instanceof Blob ? v : String(v), v instanceof Blob ? `${k}.jpg` : undefined);
+    if (v instanceof File) {
+      fd.append(k, v, v.name);
+    } else if (v instanceof Blob) {
+      const ext = v.type === 'application/pdf' ? 'pdf' : v.type === 'image/png' ? 'png' : 'jpg';
+      fd.append(k, v, `${k}.${ext}`);
+    } else {
+      fd.append(k, String(v));
+    }
   });
   return fd;
 };
 
+const formatTanggalId = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long', day: '2-digit', month: 'short', year: 'numeric',
+  }).format(d);
+};
+
+const monthLabelId = (ym) => {
+  if (!ym) return '—';
+  const [y, m] = ym.split('-');
+  const d = new Date(Number(y), Number(m) - 1, 1);
+  return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(d);
+};
+
+const groupPresensiRows = (rawRows = []) => {
+  const map = new Map();
+  for (const r of rawRows) {
+    const key = `${r.user_id}_${r.date}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        id: r.id,
+        userId: r.user_id,
+        nama: r.nama || '—',
+        jabatan: r.jabatan || 'Aparatur',
+        tanggalIso: r.date,
+        tanggal: formatTanggalId(r.date),
+        jamMasuk: '--:-- WIB',
+        jamPulang: '--:-- WIB',
+        jenis: r.type,
+        jenisLabel: r.type === 'datang' ? 'Hadir' : r.type === 'tugas_luar' ? 'Tugas Luar' : r.type === 'izin' ? 'Izin' : r.type,
+        status: r.is_terlambat ? 'terlambat' : (r.type === 'datang' ? 'tepat_waktu' : r.type),
+        statusLabel: r.type === 'datang' ? (r.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : (r.type === 'tugas_luar' ? 'Tugas Luar' : 'Izin'),
+        lampiran: {
+          label: r.bukti_type === 'surat_tugas' ? 'Surat Tugas' : (r.bukti_type === 'selfie' ? 'Swafoto Wajah' : (r.keterangan ? 'Alasan' : '—')),
+          url: r.bukti_url || null,
+        },
+        lokasi: r.type === 'datang' ? 'Balai Kalurahan Hargomulyo' : (r.keterangan || '—'),
+        validasiGps: r.jarak_meter !== null && r.jarak_meter !== undefined
+          ? `Radius ${r.jarak_meter}m • ${r.is_in_radius ? 'Geofence Valid' : 'Luar Radius'}`
+          : '—',
+        detail: r.keterangan || null,
+        foto: r.bukti_url || null,
+        _raw: r,
+      });
+    }
+    const entry = map.get(key);
+    if (r.type === 'pulang') {
+      entry.jamPulang = r.time ? `${r.time.slice(0, 5)} WIB` : '--:-- WIB';
+      if (r.keterangan && !entry.detail) entry.detail = r.keterangan;
+    } else {
+      entry.id = r.id;
+      entry.jenis = r.type;
+      entry.jenisLabel = r.type === 'datang' ? 'Hadir' : r.type === 'tugas_luar' ? 'Tugas Luar' : 'Izin';
+      entry.status = r.is_terlambat ? 'terlambat' : (r.type === 'datang' ? 'tepat_waktu' : r.type);
+      entry.statusLabel = r.type === 'datang' ? (r.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : (r.type === 'tugas_luar' ? 'Tugas Luar' : 'Izin');
+      entry.jamMasuk = r.time && r.type !== 'izin' ? `${r.time.slice(0, 5)} WIB` : '--:-- WIB';
+      if (r.bukti_url) {
+        entry.foto = r.bukti_url;
+        entry.lampiran = {
+          label: r.bukti_type === 'surat_tugas' ? 'Surat Tugas' : 'Swafoto Wajah',
+          url: r.bukti_url,
+        };
+      }
+      if (r.keterangan) entry.detail = r.keterangan;
+    }
+  }
+  return Array.from(map.values());
+};
+
 export const presensiService = {
-  getMyToday: () => request(E.today),
-  getPeerStatus: () => request(E.peerStatus),
-  getMySummary: (params) => request(E.summary, { params }),
-  getMyHistory: (params) => request(E.history, { params }),
-  getIzinQuota: () => request(E.izinQuota),
-  createPresensiMasuk: (p) => request(E.masuk, { method: 'POST', body: toForm(p) }),
-  createPresensiPulang: (p) => request(E.pulang, { method: 'POST', body: toForm(p) }),
-  createTugasLuar: (p) => request(E.tugasLuar, { method: 'POST', body: toForm(p) }),
-  createIzin: (p) => request(E.izin, { method: 'POST', body: p instanceof FormData || p.lampiran instanceof File ? toForm(p) : p }),
-  getMonitoringSummary: (params) => request(E.monitoringSummary, { params }),
-  getMonitoringList: (params) => request(E.monitoringList, { params }),
-  getPresensiDetail: (id) => request(E.detail(id)),
+  async getMyToday() {
+    const today = todayIso();
+    const res = await request(E.list, { params: { date_from: today, date_to: today, per_page: 10 } });
+    const rows = res?.data ?? [];
+    const masuk = rows.find((r) => r.type === 'datang');
+    const tugas = rows.find((r) => r.type === 'tugas_luar');
+    const izin = rows.find((r) => r.type === 'izin');
+    const pulang = rows.find((r) => r.type === 'pulang');
+
+    let statusLabel = null;
+    if (masuk) statusLabel = masuk.is_terlambat ? 'Terlambat' : 'Tepat Waktu';
+    else if (tugas) statusLabel = 'Tugas Luar';
+    else if (izin) statusLabel = 'Izin';
+
+    return {
+      datang: masuk ? { waktu: masuk.time?.slice(0, 5), status: masuk.is_terlambat ? 'terlambat' : 'tepat_waktu' } : null,
+      pulang: pulang ? { waktu: pulang.time?.slice(0, 5) } : null,
+      tugasLuar: tugas ? { lokasi: tugas.keterangan, status: 'tercatat' } : null,
+      izin: izin ? { jenis: 'izin', status: 'tercatat' } : null,
+      statusLabel,
+    };
+  },
+
+  async getPeerStatus() {
+    const res = await request(E.hariIni);
+    const items = (res?.data ?? []).map((u) => ({
+      id: u.user_id,
+      userId: u.user_id,
+      nama: u.nama,
+      jabatan: u.jabatan || 'Pamong',
+      status: u.status === 'Hadir di Kantor' ? 'hadir' : u.status === 'Tugas Luar' ? 'tugas_luar' : u.status === 'Izin' ? 'izin' : 'belum',
+      statusLabel: u.status,
+      jamDatang: u.jam_presensi ? `${u.jam_presensi.slice(0, 5)} WIB` : null,
+      lokasi: u.lokasi_kegiatan || (u.status === 'Hadir di Kantor' ? 'Balai Kalurahan Hargomulyo' : null),
+      agenda: u.agenda || null,
+    }));
+    return { items };
+  },
+
+  async getMySummary(params = {}) {
+    const bulan = params.bulan || todayIso().slice(0, 7);
+    const res = await request(E.rekap, { params: { bulan } });
+    const row = (res?.data ?? [])[0] || {};
+    const hariKerja = res?.hari_kerja ?? row.hari_kerja_efektif ?? 0;
+    const totalHadir = row.jumlah_hadir ?? 0;
+    const terlambat = row.terlambat ?? 0;
+    const hadirKantor = row.hadir_kantor ?? 0;
+    return {
+      periode: res?.bulan || bulan,
+      periodeLabel: monthLabelId(res?.bulan || bulan),
+      totalHariKerja: hariKerja,
+      totalHadir,
+      tepatWaktu: Math.max(0, hadirKantor - terlambat),
+      terlambat,
+      izin: row.izin ?? 0,
+      tugasLuar: row.tugas_luar ?? 0,
+    };
+  },
+
+  async getMyHistory(params = {}) {
+    const res = await request(E.list, { params: { per_page: params.perPage || 31, page: params.page || 1 } });
+    const items = groupPresensiRows(res?.data ?? []);
+    return { items, total: res?.total ?? items.length, page: res?.current_page ?? 1 };
+  },
+
+  async getIzinQuota() {
+    const res = await request(E.rekap, { params: { bulan: todayIso().slice(0, 7) } });
+    const row = (res?.data ?? [])[0] || {};
+    const terpakai = row.izin ?? 0;
+    const max = 5;
+    return { maksimalPerBulan: max, terpakai, sisa: Math.max(0, max - terpakai) };
+  },
+
+  createPresensiMasuk: (p) =>
+    request(E.datang, {
+      method: 'POST',
+      body: toForm({
+        type: 'datang',
+        latitude: p.latitude,
+        longitude: p.longitude,
+        bukti: p.foto,
+      }),
+    }),
+
+  createPresensiPulang: (p) =>
+    request(E.pulangAwal, {
+      method: 'POST',
+      body: { keterangan: p.alasanPulangAwal || 'Pulang' },
+    }),
+
+  createTugasLuar: (p) =>
+    request(E.datang, {
+      method: 'POST',
+      body: toForm({
+        type: 'tugas_luar',
+        latitude: p.latitude ?? -7.8,
+        longitude: p.longitude ?? 110.2,
+        bukti_type: p.metodeVerifikasi === 'live_selfie' ? 'selfie' : 'surat_tugas',
+        bukti: p.dokumen || p.foto || p.lampiran,
+        keterangan: `${p.instansi || p.lokasi || ''}${p.nomorSpt ? ` (SPT: ${p.nomorSpt})` : ''} — ${p.keterangan || ''}`.trim().slice(0, 255),
+      }),
+    }),
+
+  createIzin: (p) =>
+    request(E.izin, {
+      method: 'POST',
+      body: {
+        date: p.tanggalMulai || p.tanggal || todayIso(),
+        keterangan: `[${(p.jenis || 'izin').toUpperCase()}] ${p.alasan || p.keterangan || ''}`.trim(),
+      },
+    }),
+
+  async getMonitoringSummary(params = {}) {
+    const tanggal = params.tanggal || todayIso();
+    const [listRes, rekapRes] = await Promise.all([
+      request(E.list, { params: { date_from: tanggal, date_to: tanggal, per_page: 100 } }),
+      request(E.rekap, { params: { bulan: tanggal.slice(0, 7) } }).catch(() => ({ data: [] })),
+    ]);
+    const rows = listRes?.data ?? [];
+    return {
+      tanggal,
+      totalAparatur: (rekapRes?.data ?? []).length,
+      tepatWaktu: rows.filter((r) => r.type === 'datang' && !r.is_terlambat).length,
+      terlambat: rows.filter((r) => r.type === 'datang' && r.is_terlambat).length,
+      tugasLuar: rows.filter((r) => r.type === 'tugas_luar').length,
+      izinSakitCuti: rows.filter((r) => r.type === 'izin').length,
+    };
+  },
+
+  async getMonitoringList(params = {}) {
+    const tanggal = params.tanggal || todayIso();
+    const res = await request(E.list, {
+      params: {
+        date_from: tanggal,
+        date_to: tanggal,
+        per_page: params.perPage || 100,
+        page: params.page || 1,
+      },
+    });
+    const items = groupPresensiRows(res?.data ?? []);
+    return {
+      items,
+      total: res?.total ?? items.length,
+      page: res?.current_page ?? 1,
+      perPage: res?.per_page ?? 100,
+      tanggal,
+    };
+  },
+
+  async getPresensiDetail() {
+    return null;
+  },
 };

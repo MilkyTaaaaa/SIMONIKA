@@ -12,7 +12,7 @@ function DashboardPamong() {
     const { user } = useAuth() || {};
     const { time, date } = useClock();
     const navigate = useNavigate();
-    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard(), []);
+    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard(user?.role || 'pamong'), [user?.role]);
 
     const pamongName = user?.name || "-";
     const presensi = data?.presensiHariIni;
@@ -20,6 +20,7 @@ function DashboardPamong() {
     const pengaturan = data?.pengaturan;
     const agendaList = data?.agendaList || [];
     const rekanList = data?.rekanList || [];
+    const feedbackTerbaru = data?.feedbackTerbaru || [];
 
     const isJumat = new Date().getDay() === 5;
     const jamPulang = pengaturan
@@ -226,6 +227,29 @@ function DashboardPamong() {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Feedback & Arahan Lurah */}
+                        {feedbackTerbaru.length > 0 && (
+                            <div className="pamong-card-section">
+                                <div className="pamong-card-section-header">
+                                    <div>
+                                        <h2 className="pamong-card-section-title">Feedback &amp; Arahan Lurah</h2>
+                                        <p className="pamong-card-section-subtitle">Catatan pendampingan terbaru dari Lurah</p>
+                                    </div>
+                                </div>
+                                <div className="pamong-items-list">
+                                    {feedbackTerbaru.map((fb) => (
+                                        <div key={fb.id} className="pamong-agenda-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: '12px', color: '#64748b' }}>
+                                                <strong>{fb.author}</strong>
+                                                <span>{fb.tanggal}</span>
+                                            </div>
+                                            <p className="pamong-agenda-desc" style={{ margin: 0, color: '#0f172a' }}>{fb.catatan}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </>
                 )}
             </div>

@@ -12,32 +12,126 @@ import {
     ArrowLeft
 } from 'lucide-react';
 import { kegiatanService } from '../../services/kegiatanService';
-import { presensiService } from '../../services/presensiService';
-import { kinerjaService } from '../../services/kinerjaService';
-import { errorMessage } from '../../services/apiClient';
+import { feedbackService } from '../../services/feedbackService';
+import { ENDPOINTS } from '../../config/api';
+import { downloadBlob, fetchBlob, errorMessage } from '../../services/apiClient';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
-function downloadCsv(filename, headers, rows) {
-    const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+function parseCsvText(csvText) {
+    const clean = String(csvText || '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < clean.length; i += 1) {
+        const ch = clean[i];
+        const next = clean[i + 1];
+        if (inQuotes) {
+            if (ch === '"' && next === '"') {
+                cell += '"';
+                i += 1;
+            } else if (ch === '"') {
+                inQuotes = false;
+            } else {
+                cell += ch;
+            }
+        } else if (ch === '"') {
+            inQuotes = true;
+        } else if (ch === ',') {
+            row.push(cell);
+            cell = '';
+        } else if (ch === '\r' && next === '\n') {
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = '';
+            i += 1;
+        } else if (ch === '\n' || ch === '\r') {
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = '';
+        } else {
+            cell += ch;
+        }
+    }
+    if (cell.length > 0 || row.length > 0) {
+        row.push(cell);
+        rows.push(row);
+    }
+    return rows.filter((r) => r.some((v) => String(v).trim() !== ''));
+}
+
+function escapeHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function openPdfPrintWindow(title, periode, csvText) {
+    const parsed = parseCsvText(csvText);
+    const headers = parsed[0] || [];
+    const bodyRows = parsed.slice(1);
+    const win = window.open('', '_blank', 'width=1100,height=750');
+    if (!win) {
+        throw new Error('Popup diblokir browser. Izinkan popup untuk mencetak/simpan PDF.');
+    }
+
+    const headHtml = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+    const bodyHtml = bodyRows.length > 0
+        ? bodyRows.map((r) => `<tr>${headers.map((_, idx) => `<td>${escapeHtml(r[idx] ?? '')}</td>`).join('')}</tr>`).join('')
+        : `<tr><td colspan="${Math.max(1, headers.length)}" style="text-align:center;color:#64748b;padding:18px;">Tidak ada data untuk periode ini.</td></tr>`;
+
+    win.document.open();
+    win.document.write(`<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(title)} - ${escapeHtml(periode)}</title>
+<style>
+  @page { size: A4 landscape; margin: 12mm; }
+  body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 0; padding: 16px; }
+  .header { border-bottom: 2px solid #008eaa; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .header h1 { font-size: 16px; margin: 0 0 4px 0; color: #0f172a; }
+  .header p { font-size: 11.5px; margin: 0; color: #475569; }
+  table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-weight: 700; color: #1e293b; }
+  tr:nth-child(even) td { background: #f8fafc; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>SIMONIKA — ${escapeHtml(title)}</h1>
+      <p>Pemerintah Kalurahan Hargomulyo, Kapanewon Kokap, Kulon Progo</p>
+    </div>
+    <p><strong>Periode:</strong> ${escapeHtml(periode)}</p>
+  </div>
+  <table>
+    <thead><tr>${headHtml}</tr></thead>
+    <tbody>${bodyHtml}</tbody>
+  </table>
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
+</body>
+</html>`);
+    win.document.close();
 }
 
 function LaporanAdmin() {
     const [laporanList, setLaporanList] = useState([]);
+    const [intervensiList, setIntervensiList] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [editingItem, setEditingItem] = useState(null);
     const [submitting, setSubmitting] = useState(false);
+    const [exporting, setExporting] = useState(null);
+    const [selectedBulan, setSelectedBulan] = useState(() => new Date().toISOString().slice(0, 7));
+    const [exportFormat, setExportFormat] = useState('pdf');
     const [toast, setToast] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -57,8 +151,12 @@ function LaporanAdmin() {
         setLoading(true);
         setError(null);
         try {
-            const res = await kegiatanService.list({ status: 'terkirim' });
+            const [res, intRes] = await Promise.all([
+                kegiatanService.list({ status: 'terkirim' }),
+                feedbackService.listLaporanIntervensi().catch(() => ({ data: [] })),
+            ]);
             setLaporanList(res?.data ?? []);
+            setIntervensiList(intRes?.data ?? []);
         } catch (err) {
             setError(err);
         } finally {
@@ -91,37 +189,54 @@ function LaporanAdmin() {
                 output: formEdit.output,
                 kendala: formEdit.kendala,
             });
-            setEditingItem(null);
             showToast('Perubahan laporan berhasil disimpan ke database.');
             await loadData();
         } catch (err) {
             showToast(errorMessage(err));
         } finally {
+            setEditingItem(null);
             setSubmitting(false);
         }
     };
 
     const handleDownloadExcel = async (type) => {
+        if (exporting) return;
+        setExporting(type);
         try {
+            const ext = exportFormat === 'excel' ? 'xls' : exportFormat === 'pdf' ? 'pdf' : 'csv';
+            let endpoint = ENDPOINTS.export.laporanHarian;
+            let defaultFilename = `laporan-harian-${selectedBulan}.${ext}`;
+
             if (type === 'Rekap Presensi') {
-                const res = await presensiService.getMonitoringList({ page: 1, perPage: 200 });
-                const rows = (res?.items ?? []).map((p) => [p.tanggal, p.nama, p.jabatan, p.jamMasuk, p.jamPulang, p.jenisLabel, p.statusLabel, p.lokasi]);
-                downloadCsv('rekap-presensi.csv', ['Tanggal', 'Nama', 'Jabatan', 'Jam Masuk', 'Jam Pulang', 'Jenis', 'Status', 'Lokasi'], rows);
-            } else if (type === 'Rekap Kinerja') {
-                const res = await kinerjaService.getRekap();
-                const rows = (res?.data ?? []).map((k) => [k.nama, k.jabatan, k.target, k.realisasi, `${k.kinerjaPersen}%`, k.kategori]);
-                downloadCsv('rekap-kinerja.csv', ['Nama', 'Jabatan', 'Target', 'Realisasi', 'Capaian', 'Kategori'], rows);
+                endpoint = ENDPOINTS.export.presensi;
+                defaultFilename = `rekap-presensi-${selectedBulan}.${ext}`;
             } else if (type === 'Rekomendasi TUKIN') {
-                const res = await kinerjaService.getTukin();
-                const rows = (res?.data ?? []).map((t) => [t.nama, t.jabatan, `${t.presensiPersen}%`, `${t.kinerjaPersen}%`, `${t.skor ?? 0}%`, t.tukinPersen ? `${t.tukinPersen}%` : '-', t.tukinNominal ?? 0]);
-                downloadCsv('rekomendasi-tukin.csv', ['Nama', 'Jabatan', 'Skor Presensi', 'Skor Kinerja', 'Skor Akhir', 'Persen TUKIN', 'Nominal TUKIN'], rows);
-            } else {
-                const rows = laporanList.map((l) => [l.tanggal, l.namaPegawai, l.jabatan, l.nama, l.deskripsi, l.output, l.kendala, l.verifikasi]);
-                downloadCsv('semua-laporan-kinerja.csv', ['Tanggal', 'Nama Aparatur', 'Jabatan', 'Agenda/Kegiatan', 'Realisasi', 'Output', 'Kendala', 'Status'], rows);
+                endpoint = ENDPOINTS.export.tukin;
+                defaultFilename = `rekomendasi-tukin-${selectedBulan}.${ext}`;
+            } else if (type === 'Rekap Kinerja') {
+                endpoint = ENDPOINTS.export.laporanHarian;
+                defaultFilename = `rekap-kinerja-${selectedBulan}.${ext}`;
             }
-            showToast(`Berkas ${type} berhasil diunduh dari data aktual.`);
+
+            if (exportFormat === 'pdf') {
+                const { blob } = await fetchBlob(endpoint, {
+                    params: { bulan: selectedBulan, format: 'csv' },
+                    accept: 'text/csv,*/*',
+                });
+                const csvText = await blob.text();
+                openPdfPrintWindow(type, selectedBulan, csvText);
+                showToast(`Dokumen PDF ${type} periode ${selectedBulan} siap dicetak/disimpan.`);
+            } else {
+                await downloadBlob(endpoint, {
+                    params: { bulan: selectedBulan, format: exportFormat },
+                    defaultFilename,
+                });
+                showToast(`Berkas ${type} (${exportFormat.toUpperCase()}) periode ${selectedBulan} berhasil diunduh.`);
+            }
         } catch (err) {
-            showToast(errorMessage(err));
+            showToast(err?.message && !err?.status ? err.message : errorMessage(err));
+        } finally {
+            setExporting(null);
         }
     };
 
@@ -149,22 +264,46 @@ function LaporanAdmin() {
                     </div>
                 )}
 
-                <div className="admin-header-card">
+                <div className="admin-header-card" style={{ flexWrap: 'wrap', gap: '16px' }}>
                     <div>
                         <h1 className="admin-header-title">Laporan (Rekap Laporan, Edit Laporan, Download Spreadsheet)</h1>
                         <p className="admin-header-subtitle">
-                            Pusat audit rekapitulasi laporan kegiatan, koreksi administratif laporan pamong, dan pengunduhan berkas CSV resmi.
+                            Pusat audit rekapitulasi laporan kegiatan, koreksi administratif laporan pamong, dan pengunduhan berkas resmi dari server.
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        className="btn-teal"
-                        onClick={() => handleDownloadExcel('Semua Laporan')}
-                    >
-                        <FileSpreadsheet size={16} />
-                        <span>Unduh Semua (CSV)</span>
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <input
+                            type="month"
+                            className="admin-form-input"
+                            style={{ width: 'auto', minWidth: '150px' }}
+                            value={selectedBulan}
+                            onChange={(e) => e.target.value && setSelectedBulan(e.target.value)}
+                            aria-label="Pilih periode export"
+                            disabled={exporting !== null}
+                        />
+                        <select
+                            className="admin-form-select"
+                            style={{ width: 'auto', minWidth: '115px' }}
+                            value={exportFormat}
+                            onChange={(e) => setExportFormat(e.target.value)}
+                            aria-label="Pilih format export"
+                            disabled={exporting !== null}
+                        >
+                            <option value="pdf">PDF (.pdf)</option>
+                            <option value="excel">Excel (.xls)</option>
+                            <option value="csv">CSV (.csv)</option>
+                        </select>
+                        <button
+                            type="button"
+                            className="btn-teal"
+                            onClick={() => handleDownloadExcel('Semua Laporan')}
+                            disabled={exporting !== null}
+                        >
+                            <FileSpreadsheet size={16} />
+                            <span>{exporting === 'Semua Laporan' ? 'Mengunduh...' : `Unduh Semua (${exportFormat.toUpperCase()})`}</span>
+                        </button>
+                    </div>
                 </div>
 
                 <div className="admin-grid-3">
@@ -188,9 +327,10 @@ function LaporanAdmin() {
                             className="btn-outline-cancel"
                             style={{ alignSelf: 'flex-start', marginTop: '14px', fontSize: '12px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                             onClick={() => handleDownloadExcel('Rekap Presensi')}
+                            disabled={exporting !== null}
                         >
                             <Download size={14} />
-                            <span>Unduh</span>
+                            <span>{exporting === 'Rekap Presensi' ? 'Mengunduh...' : 'Unduh'}</span>
                         </button>
                     </div>
 
@@ -214,9 +354,10 @@ function LaporanAdmin() {
                             className="btn-outline-cancel"
                             style={{ alignSelf: 'flex-start', marginTop: '14px', fontSize: '12px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                             onClick={() => handleDownloadExcel('Rekap Kinerja')}
+                            disabled={exporting !== null}
                         >
                             <Download size={14} />
-                            <span>Unduh</span>
+                            <span>{exporting === 'Rekap Kinerja' ? 'Mengunduh...' : 'Unduh'}</span>
                         </button>
                     </div>
 
@@ -240,9 +381,10 @@ function LaporanAdmin() {
                             className="btn-outline-cancel"
                             style={{ alignSelf: 'flex-start', marginTop: '14px', fontSize: '12px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                             onClick={() => handleDownloadExcel('Rekomendasi TUKIN')}
+                            disabled={exporting !== null}
                         >
                             <Download size={14} />
-                            <span>Unduh</span>
+                            <span>{exporting === 'Rekomendasi TUKIN' ? 'Mengunduh...' : 'Unduh'}</span>
                         </button>
                     </div>
                 </div>
@@ -336,6 +478,50 @@ function LaporanAdmin() {
                                 </div>
                             </div>
                         </>
+                    )}
+                </div>
+
+                <div className="admin-section-card">
+                    <div className="admin-card-header">
+                        <div>
+                            <h3 className="admin-card-title">Laporan Intervensi Bulanan Lurah</h3>
+                            <p className="admin-card-subtitle">
+                                Catatan pertanggungjawaban dan intervensi kepemimpinan yang diinput oleh Lurah.
+                            </p>
+                        </div>
+                    </div>
+
+                    {intervensiList.length === 0 ? (
+                        <EmptyState title="Belum ada laporan intervensi dari Lurah" />
+                    ) : (
+                        <div className="admin-table-container">
+                            <table className="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Periode</th>
+                                        <th>Tanggal</th>
+                                        <th>Penulis</th>
+                                        <th>Ringkasan Intervensi</th>
+                                        <th>Kendala Utama</th>
+                                        <th>Output</th>
+                                        <th>Outcome</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {intervensiList.map((item) => (
+                                        <tr key={item.id}>
+                                            <td style={{ fontWeight: 600 }}>{item.periode}</td>
+                                            <td style={{ whiteSpace: 'nowrap' }}>{item.tanggal}</td>
+                                            <td style={{ fontWeight: 600 }}>{item.penulis}</td>
+                                            <td style={{ maxWidth: '220px' }}>{item.ringkasan}</td>
+                                            <td style={{ maxWidth: '180px' }}>{item.kendala}</td>
+                                            <td style={{ maxWidth: '180px' }}>{item.output}</td>
+                                            <td style={{ maxWidth: '180px' }}>{item.outcome}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     )}
                 </div>
 

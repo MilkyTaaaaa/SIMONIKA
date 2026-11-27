@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleAlert, Loader2, Send, UploadCloud } from 'lucide-react';
 import Modal from '../ui/Modal.jsx';
 import CameraCapture from './CameraCapture.jsx';
 import { presensiService } from '../../services/presensiService.js';
 import { errorMessage } from '../../services/apiClient.js';
+import { useGeolocation } from '../../hooks/useGeolocation.js';
 import { MAX_UPLOAD_MB } from '../../config/presensi.js';
 
 const OK_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 
 export default function TugasLuarModal({ user, onClose, onSuccess }) {
+  const geo = useGeolocation();
   const [f, setF] = useState({ instansi: '', nomorSpt: '', keterangan: '' });
   const [metode, setMetode] = useState('dokumen_spt');
   const [file, setFile] = useState(null);
@@ -16,6 +18,11 @@ export default function TugasLuarModal({ user, onClose, onSuccess }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (e) => setF((s) => ({ ...s, [e.target.name]: e.target.value }));
+
+  useEffect(() => {
+    geo.refresh();
+    /* eslint-disable-next-line */
+  }, []);
 
   const pick = (e) => {
     const x = e.target.files?.[0];
@@ -35,6 +42,7 @@ export default function TugasLuarModal({ user, onClose, onSuccess }) {
       onSuccess(await presensiService.createTugasLuar({
         instansi: f.instansi.trim(), nomorSpt: f.nomorSpt.trim(), keterangan: f.keterangan.trim(),
         metodeVerifikasi: metode, dokumen: metode === 'dokumen_spt' ? file : undefined, foto: metode === 'live_selfie' ? photo : undefined,
+        latitude: geo.position?.latitude, longitude: geo.position?.longitude,
       }));
     } catch (e) { setError(errorMessage(e)); setBusy(false); }
   };

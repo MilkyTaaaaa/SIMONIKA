@@ -4,14 +4,18 @@ import { useClock } from '../../hooks/useClock.js';
 import { formatClock, formatDateLong } from '../../utils/format.js';
 import { WORK_HOURS } from '../../config/presensi.js';
 import { pengaturanService } from '../../services/pengaturanService.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 export default function PresensiHeader({ badge }) {
   const now = useClock();
+  const { user } = useAuth() || {};
   const [pengaturan, setPengaturan] = useState(null);
 
   useEffect(() => {
-    pengaturanService.getPengaturan().then(setPengaturan).catch(() => {});
-  }, []);
+    if (user?.role === 'admin') {
+      pengaturanService.getPengaturan().then(setPengaturan).catch(() => {});
+    }
+  }, [user?.role]);
 
   const startMonThu = pengaturan?.jam_masuk_senin_kamis?.slice(0, 5)?.replace(':', '.') || WORK_HOURS.start;
   const endMonThu = pengaturan?.jam_pulang_senin_kamis?.slice(0, 5)?.replace(':', '.') || WORK_HOURS.endMonThu.label;

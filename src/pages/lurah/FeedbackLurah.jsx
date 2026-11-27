@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import DashboardLayoutLurah from "../../components/DashboardLayoutLurah";
 import { useClock } from "../../hooks/useClock";
 import { Clock, Eye, CheckCircle2, ArrowLeft, History, AlertCircle, X } from "lucide-react";
-import { dataMasterService } from "../../services/dataMasterService";
+import { kinerjaService } from "../../services/kinerjaService";
 import { feedbackService } from "../../services/feedbackService";
 import { errorMessage } from "../../services/apiClient";
 import { LoadingState, EmptyState, ErrorState } from "../../components/ui/States";
@@ -37,11 +37,11 @@ function FeedbackLurah() {
         setError(null);
         try {
             const [usersRes, fbRes] = await Promise.all([
-                dataMasterService.list({ role: 'pamong', perPage: 100 }),
-                feedbackService.listFeedback(),
+                kinerjaService.getRekap({ bulan: currentPeriode }),
+                feedbackService.listFeedback({ bulan: currentPeriode }),
             ]);
-            const pamongs = (usersRes?.all ?? usersRes?.items ?? []).map((u) => ({
-                id: u.id,
+            const pamongs = (usersRes?.data ?? []).map((u) => ({
+                id: u.userId,
                 name: u.nama,
                 jabatan: u.jabatan || 'Pamong',
             }));

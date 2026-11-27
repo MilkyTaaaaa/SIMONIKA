@@ -8,7 +8,7 @@ import { LoadingState, ErrorState } from '../../components/ui/States';
 
 function DashboardAdmin() {
     const navigate = useNavigate();
-    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard(), []);
+    const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard('admin'), []);
 
     const stat = data?.statistik || {};
     const totalAparatur = stat.totalAparatur ?? 0;
