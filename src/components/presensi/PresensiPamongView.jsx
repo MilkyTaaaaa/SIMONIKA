@@ -17,9 +17,9 @@ const TITLES = { datang: 'Presensi Datang', pulang: 'Presensi Pulang', tugas: 'P
 export default function PresensiPamongView({ user }) {
   const [modal, setModal] = useState(null);
   const { notify } = useNotify();
-  const today = useAsync(() => presensiService.getMyToday(), []);
-  const summary = useAsync(() => presensiService.getMySummary(), []);
-  const history = useAsync(() => presensiService.getMyHistory({ page: 1, perPage: 20 }), []);
+  const today = useAsync(() => presensiService.getMyToday(user?.id), [user?.id]);
+  const summary = useAsync(() => presensiService.getMySummary({ userId: user?.id }), [user?.id]);
+  const history = useAsync(() => presensiService.getMyHistory({ page: 1, perPage: 20, userId: user?.id }), [user?.id]);
   const showPeers = can(user.role, 'peerStatus'); // Lurah: status rekan, bukan rekap
   const isLurah = user.role === 'lurah';
   const peers = useAsync(() => (showPeers ? presensiService.getPeerStatus() : Promise.resolve(null)), [showPeers]);

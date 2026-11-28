@@ -10,6 +10,7 @@ import PresensiDetailModal from "../../components/presensi/PresensiDetailModal";
 import { presensiService } from "../../services/presensiService";
 import { pengaturanService } from "../../services/pengaturanService";
 import { LoadingState, EmptyState, ErrorState } from "../../components/ui/States";
+import { AuthenticatedBuktiButton } from "../../components/ui/AuthenticatedBukti";
 import "./lurah.css";
 
 function PresensiLurah() {
@@ -21,6 +22,7 @@ function PresensiLurah() {
     const [detailItem, setDetailItem] = useState(null);
     const [toastMessage, setToastMessage] = useState(null);
 
+    const [todayStatus, setTodayStatus] = useState(null);
     const [summary, setSummary] = useState(null);
     const [riwayatSaya, setRiwayatSaya] = useState([]);
     const [pamongPresenceList, setPamongPresenceList] = useState([]);
@@ -29,17 +31,20 @@ function PresensiLurah() {
     const [error, setError] = useState(null);
 
     const loadData = useCallback(async () => {
+        if (!user?.id) return;
         setLoading(true);
         setError(null);
         try {
-            const [sumRes, histRes, monRes] = await Promise.all([
-                presensiService.getMySummary(),
-                presensiService.getMyHistory({ page: 1, perPage: 20 }),
-                presensiService.getMonitoringList({ page: 1, perPage: 50 }),
+            const [todayRes, sumRes, histRes, peerRes] = await Promise.all([
+                presensiService.getMyToday(user.id),
+                presensiService.getMySummary({ userId: user.id }),
+                presensiService.getMyHistory({ page: 1, perPage: 20, userId: user.id }),
+                presensiService.getPeerStatus().catch(() => ({ items: [] })),
             ]);
+            setTodayStatus(todayRes);
             setSummary(sumRes);
             setRiwayatSaya(histRes?.items ?? []);
-            setPamongPresenceList((monRes?.items ?? []).filter((item) => item.userId !== user?.id));
+            setPamongPresenceList((peerRes?.items ?? []).filter((item) => item.userId !== user.id));
         } catch (err) {
             setError(err);
         } finally {
@@ -76,6 +81,9 @@ function PresensiLurah() {
                 return <span className="lurah-badge lurah-badge-gray">{status}</span>;
         }
     };
+
+    const hasCheckedInToday = Boolean(todayStatus?.datang || todayStatus?.tugasLuar || todayStatus?.izin);
+    const canCheckOutToday = Boolean(todayStatus?.datang || todayStatus?.tugasLuar) && !todayStatus?.pulang;
 
     const startMonThu = pengaturan?.jam_masuk_senin_kamis?.slice(0, 5)?.replace(':', '.') || '07.30';
     const endMonThu = pengaturan?.jam_pulang_senin_kamis?.slice(0, 5)?.replace(':', '.') || '15.45';
@@ -129,8 +137,9 @@ function PresensiLurah() {
                             <button
                                 className="lurah-btn-action-outline"
                                 onClick={() => setActionModalType("datang")}
+                                disabled={hasCheckedInToday}
                             >
-                                Ajukan Presensi Datang
+                                {todayStatus?.datang ? `Tercatat (${todayStatus.datang.waktu} WIB)` : 'Ajukan Presensi Datang'}
                             </button>
                         </div>
 
@@ -144,8 +153,9 @@ function PresensiLurah() {
                             <button
                                 className="lurah-btn-action-outline"
                                 onClick={() => setActionModalType("pulang")}
+                                disabled={!canCheckOutToday}
                             >
-                                Ajukan Presensi Pulang
+                                {todayStatus?.pulang ? `Tercatat (${todayStatus.pulang.waktu} WIB)` : 'Ajukan Presensi Pulang'}
                             </button>
                         </div>
 
@@ -159,8 +169,9 @@ function PresensiLurah() {
                             <button
                                 className="lurah-btn-action-outline"
                                 onClick={() => setActionModalType("tugas")}
+                                disabled={hasCheckedInToday}
                             >
-                                Ajukan Tugas Luar
+                                {todayStatus?.tugasLuar ? 'Tugas Luar Tercatat' : 'Ajukan Tugas Luar'}
                             </button>
                         </div>
 
@@ -174,8 +185,9 @@ function PresensiLurah() {
                             <button
                                 className="lurah-btn-action-outline"
                                 onClick={() => setActionModalType("izin")}
+                                disabled={hasCheckedInToday}
                             >
-                                Ajukan Izin
+                                {todayStatus?.izin ? 'Izin Tercatat' : 'Ajukan Izin'}
                             </button>
                         </div>
                     </div>
@@ -251,7 +263,15 @@ function PresensiLurah() {
                                                     <td>{item.jamPulang}</td>
                                                     <td>{getStatusBadge(item.statusLabel)}</td>
                                                     <td>
-                                                        <span style={{ color: '#008eaa', fontSize: '12px' }}>{item.lampiran?.label || '—'}</span>
+                                                        {item.lampiran?.url ? (
+                                                            <AuthenticatedBuktiButton
+                                                                url={item.lampiran.url}
+                                                                label={item.lampiran.label || 'Lihat Bukti'}
+                                                                title={`Bukti Presensi - ${item.tanggal}`}
+                                                            />
+                                                        ) : (
+                                                            <span style={{ color: '#64748b', fontSize: '12px' }}>{item.lampiran?.label || '—'}</span>
+                                                        )}
                                                     </td>
                                                     <td>
                                                         <button
@@ -290,8 +310,7 @@ function PresensiLurah() {
                                                 <th>Jabatan</th>
                                                 <th>Jam Datang</th>
                                                 <th>Status Presensi</th>
-                                                <th>Lampiran Bukti</th>
-                                                <th>Aksi</th>
+                                                <th>Lokasi / Agenda</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -299,19 +318,10 @@ function PresensiLurah() {
                                                 <tr key={p.id}>
                                                     <td style={{ fontWeight: 600 }}>{p.nama}</td>
                                                     <td>{p.jabatan}</td>
-                                                    <td>{p.jamMasuk}</td>
+                                                    <td>{p.jamDatang || '—'}</td>
                                                     <td>{getStatusBadge(p.statusLabel)}</td>
                                                     <td>
-                                                        <span style={{ color: '#008eaa', fontSize: '12px' }}>{p.lampiran?.label || '—'}</span>
-                                                    </td>
-                                                    <td>
-                                                        <button
-                                                            className="lurah-btn-view"
-                                                            onClick={() => setDetailItem(p)}
-                                                        >
-                                                            <Eye size={13} />
-                                                            <span>Lihat</span>
-                                                        </button>
+                                                        <span style={{ color: '#475569', fontSize: '12.5px' }}>{p.lokasi || p.agenda || '—'}</span>
                                                     </td>
                                                 </tr>
                                             ))}

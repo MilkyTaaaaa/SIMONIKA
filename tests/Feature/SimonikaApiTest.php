@@ -231,4 +231,57 @@ class SimonikaApiTest extends TestCase
             ->assertOk()
             ->assertJsonStructure(['evaluasiLurah' => ['nama', 'skor', 'presensiLurahPersen', 'rataRataKinerjaPamong', 'feedbackPersen']]);
     }
+
+    public function test_pamong_and_lurah_presensi_are_isolated_by_role_and_user(): void
+    {
+        $this->actingAs($this->pamong, 'sanctum');
+        $pamongPresensi = $this->postJson('/api/presensi/masuk', [
+            'latitude' => -7.800100,
+            'longitude' => 110.200100,
+        ])->assertCreated();
+        $pamongPresensiId = $pamongPresensi->json('data.id');
+
+        // Lurah belum presensi -> data pribadi Lurah harus kosong (tidak mengambil data Pamong)
+        $this->actingAs($this->lurah, 'sanctum');
+        $this->getJson('/api/presensi/saya/hari-ini')
+            ->assertOk()
+            ->assertJsonPath('datang', null)
+            ->assertJsonPath('statusLabel', null);
+        $this->getJson('/api/presensi/saya/riwayat')
+            ->assertOk()
+            ->assertJsonCount(0, 'items');
+        $this->getJson('/api/presensi/saya/rekap')
+            ->assertOk()
+            ->assertJsonPath('totalHadir', 0);
+
+        // Lurah tidak boleh mengakses detail presensi Pamong atau endpoint pemantauan Admin
+        $this->getJson("/api/presensi/{$pamongPresensiId}")->assertForbidden();
+        $this->getJson('/api/presensi/pemantauan')->assertForbidden();
+
+        // Lurah melakukan presensi sendiri dengan mekanisme yang sama
+        $lurahPresensi = $this->postJson('/api/presensi/masuk', [
+            'latitude' => -7.800100,
+            'longitude' => 110.200100,
+        ])->assertCreated();
+        $lurahPresensiId = $lurahPresensi->json('data.id');
+
+        $this->getJson('/api/presensi/saya/hari-ini')
+            ->assertOk()
+            ->assertJsonPath('id', $lurahPresensiId);
+        $this->getJson('/api/presensi/saya/riwayat')
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.id', $lurahPresensiId);
+        $this->getJson('/api/presensi/saya/rekap')
+            ->assertOk()
+            ->assertJsonPath('totalHadir', 1);
+
+        // Pamong tidak boleh mengakses detail presensi Lurah
+        $this->actingAs($this->pamong, 'sanctum');
+        $this->getJson("/api/presensi/{$lurahPresensiId}")->assertForbidden();
+        $this->getJson('/api/presensi/saya/riwayat')
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.id', $pamongPresensiId);
+    }
 }

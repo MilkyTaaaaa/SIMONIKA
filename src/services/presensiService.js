@@ -91,11 +91,20 @@ const groupPresensiRows = (rawRows = []) => {
   return Array.from(map.values());
 };
 
+const ensureUserId = async (userId) => {
+  if (userId) return Number(userId);
+  const me = await request(ENDPOINTS.auth.me);
+  return me?.id ? Number(me.id) : null;
+};
+
 export const presensiService = {
-  async getMyToday() {
+  async getMyToday(userId) {
+    const uid = await ensureUserId(userId);
     const today = todayIso();
-    const res = await request(E.list, { params: { date_from: today, date_to: today, per_page: 10 } });
-    const rows = res?.data ?? [];
+    const res = await request(E.list, {
+      params: { date_from: today, date_to: today, per_page: 20, ...(uid ? { user_id: uid } : {}) },
+    });
+    const rows = (res?.data ?? []).filter((r) => !uid || Number(r.user_id) === uid);
     const masuk = rows.find((r) => r.type === 'datang');
     const tugas = rows.find((r) => r.type === 'tugas_luar');
     const izin = rows.find((r) => r.type === 'izin');
@@ -132,9 +141,11 @@ export const presensiService = {
   },
 
   async getMySummary(params = {}) {
+    const uid = await ensureUserId(params.userId);
     const bulan = params.bulan || todayIso().slice(0, 7);
-    const res = await request(E.rekap, { params: { bulan } });
-    const row = (res?.data ?? [])[0] || {};
+    const res = await request(E.rekap, { params: { bulan, ...(uid ? { user_id: uid } : {}) } });
+    const rows = res?.data ?? [];
+    const row = (uid ? rows.find((r) => Number(r.user_id) === uid) : rows[0]) || {};
     const hariKerja = res?.hari_kerja ?? row.hari_kerja_efektif ?? 0;
     const totalHadir = row.jumlah_hadir ?? 0;
     const terlambat = row.terlambat ?? 0;
@@ -152,14 +163,20 @@ export const presensiService = {
   },
 
   async getMyHistory(params = {}) {
-    const res = await request(E.list, { params: { per_page: params.perPage || 31, page: params.page || 1 } });
-    const items = groupPresensiRows(res?.data ?? []);
+    const uid = await ensureUserId(params.userId);
+    const res = await request(E.list, {
+      params: { per_page: params.perPage || 31, page: params.page || 1, ...(uid ? { user_id: uid } : {}) },
+    });
+    const rawRows = (res?.data ?? []).filter((r) => !uid || Number(r.user_id) === uid);
+    const items = groupPresensiRows(rawRows);
     return { items, total: res?.total ?? items.length, page: res?.current_page ?? 1 };
   },
 
-  async getIzinQuota() {
-    const res = await request(E.rekap, { params: { bulan: todayIso().slice(0, 7) } });
-    const row = (res?.data ?? [])[0] || {};
+  async getIzinQuota(userId) {
+    const uid = await ensureUserId(userId);
+    const res = await request(E.rekap, { params: { bulan: todayIso().slice(0, 7), ...(uid ? { user_id: uid } : {}) } });
+    const rows = res?.data ?? [];
+    const row = (uid ? rows.find((r) => Number(r.user_id) === uid) : rows[0]) || {};
     const terpakai = row.izin ?? 0;
     const max = 5;
     return { maksimalPerBulan: max, terpakai, sisa: Math.max(0, max - terpakai) };

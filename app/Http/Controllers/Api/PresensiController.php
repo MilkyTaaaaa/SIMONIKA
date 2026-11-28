@@ -339,6 +339,7 @@ class PresensiController extends Controller
         $rows = Presensi::with('user.jabatan')
             ->whereDate('tanggal', $today)
             ->where('user_id', '!=', $request->user()->id)
+            ->whereHas('user', fn ($q) => $q->where('role', 'pamong'))
             ->orderBy('jam_masuk')
             ->get();
 
@@ -435,7 +436,7 @@ class PresensiController extends Controller
     public function show(Request $request, Presensi $presensi): JsonResponse
     {
         $user = $request->user();
-        if (! $user->isRole('admin', 'lurah') && $presensi->user_id !== $user->id) {
+        if (! $user->isRole('admin') && $presensi->user_id !== $user->id) {
             return response()->json(['message' => 'Anda tidak memiliki akses melihat detail presensi ini.'], 403);
         }
 

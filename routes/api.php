@@ -52,17 +52,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/feedback', [FeedbackController::class, 'index']);
     Route::patch('/feedback/{feedback}/baca', [FeedbackController::class, 'markRead']);
 
-    // Pemantauan & Rekap (Khusus Admin & Lurah)
-    Route::middleware('role:admin,lurah')->group(function () {
-        Route::get('/users', [UserController::class, 'index']);
+    // Pemantauan Presensi (Khusus Admin)
+    Route::middleware('role:admin')->group(function () {
         Route::get('/presensi/pemantauan/rekap', [PresensiController::class, 'monitoringSummary']);
         Route::get('/presensi/pemantauan', [PresensiController::class, 'monitoringList']);
+    });
+
+    // Pemantauan & Rekap Kinerja (Khusus Admin & Lurah)
+    Route::middleware('role:admin,lurah')->group(function () {
+        Route::get('/users', [UserController::class, 'index']);
         Route::get('/kinerja/rekap', [KinerjaController::class, 'rekap']);
         Route::patch('/kegiatan/{kegiatan}/verifikasi', [KegiatanController::class, 'verifikasi']);
         Route::get('/laporan-intervensi', [LaporanIntervensiController::class, 'index']);
     });
 
-    // Detail presensi (Admin, Lurah, atau pemiliknya sendiri - dicek di controller)
+    // Detail presensi (Admin atau pemiliknya sendiri - dicek di controller)
     Route::get('/presensi/{presensi}', [PresensiController::class, 'show'])->whereNumber('presensi');
 
     // Khusus Lurah: kirim feedback & laporan intervensi
