@@ -67,9 +67,9 @@ function KinerjaLurah() {
         loadData();
     }, [loadData]);
 
-    const showToast = (msg) => {
-        setToastMessage(msg);
-        setTimeout(() => setToastMessage(null), 3500);
+    const showToast = (msg, type = 'success') => {
+        setToastMessage({ text: msg, type });
+        setTimeout(() => setToastMessage(null), 4000);
     };
 
     const [verifyingId, setVerifyingId] = useState(null);
@@ -95,13 +95,13 @@ function KinerjaLurah() {
 
     const handleVerifyKegiatan = async (kegId, status, catatan = "") => {
         if (status === 'ditolak' && !catatan.trim()) {
-            showToast("Alasan penolakan wajib diisi.");
+            showToast("Alasan penolakan wajib diisi.", 'error');
             return;
         }
         setVerifyingId(kegId);
         try {
             await kegiatanService.verifikasi(kegId, { status, catatan: catatan.trim() });
-            showToast(status === 'disetujui' ? "Laporan kegiatan berhasil disetujui." : "Laporan kegiatan ditolak dengan catatan.");
+            showToast(status === 'disetujui' ? "Laporan kegiatan berhasil disetujui." : "Laporan kegiatan ditolak dengan catatan.", 'success');
             setRejectingId(null);
             setRejectReason("");
             if (selectedPamong) {
@@ -109,7 +109,7 @@ function KinerjaLurah() {
                 setPamongKegiatan(res?.kegiatan ?? []);
             }
         } catch (err) {
-            showToast(errorMessage(err));
+            showToast(errorMessage(err), 'error');
         } finally {
             setVerifyingId(null);
         }
@@ -736,9 +736,13 @@ function KinerjaLurah() {
             </div>
 
             {toastMessage && (
-                <div className="lurah-toast">
-                    <CheckCircle2 size={18} />
-                    <span>{toastMessage}</span>
+                <div
+                    className="lurah-toast"
+                    role="alert"
+                    style={toastMessage.type === 'error' ? { backgroundColor: '#dc2626', borderColor: '#b91c1c' } : undefined}
+                >
+                    {toastMessage.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+                    <span>{typeof toastMessage === 'string' ? toastMessage : toastMessage.text}</span>
                 </div>
             )}
         </DashboardLayoutLurah>

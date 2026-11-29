@@ -13,7 +13,7 @@ const toForm = (p) => {
     const fd = new FormData();
     Object.entries(p).forEach(([k, v]) => {
       if (v === undefined || v === null || v === '') return;
-      if (k === 'is_luar_jam_kerja') fd.append(k, v ? '1' : '0');
+      if (k === 'is_luar_jam_kerja') fd.append(k, (v === true || v === 1 || v === '1' || v === 'true') ? '1' : '0');
       else fd.append(k, v);
     });
     return fd;
@@ -94,7 +94,7 @@ export const kegiatanService = {
         realisasi_kegiatan: encodeWithKategori(kategori, rawDesc),
         kategori,
         status: p.status || 'terkirim',
-        is_luar_jam_kerja: Boolean(p.is_malam || p.is_luar_jam_kerja),
+        is_luar_jam_kerja: (p.is_malam || p.is_luar_jam_kerja) ? '1' : '0',
         bukti: p.bukti,
       }),
     });
@@ -107,7 +107,7 @@ export const kegiatanService = {
       realisasi_kegiatan: kategori ? encodeWithKategori(kategori, rawDesc) : rawDesc,
       kategori,
       status: p.status,
-      is_luar_jam_kerja: Boolean(p.is_malam || p.is_luar_jam_kerja),
+      is_luar_jam_kerja: (p.is_malam || p.is_luar_jam_kerja) ? '1' : '0',
       bukti: p.bukti,
     });
     if (body instanceof FormData) {

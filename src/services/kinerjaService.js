@@ -128,16 +128,36 @@ export const kinerjaService = {
 
   async getTukin(params = {}) {
     const bulan = params.bulan || todayIso().slice(0, 7);
-    const res = await request(ENDPOINTS.tukin.preview, { params: { bulan } });
+    const [res, pengaturan] = await Promise.all([
+      request(ENDPOINTS.tukin.preview, { params: { bulan } }),
+      request(ENDPOINTS.pengaturan).catch(() => null),
+    ]);
+
+    const defaultTiers = [
+      { min: 90, max: 100, persen: 100, kategori: 'Maksimal' },
+      { min: 81, max: 89, persen: 90, kategori: 'Baik Sekali' },
+      { min: 70, max: 80, persen: 80, kategori: 'Standar' },
+      { min: 61, max: 69, persen: 40, kategori: 'Cukup' },
+      { min: 0, max: 60, persen: 10, kategori: 'Evaluasi' },
+    ];
+
+    const bobotPresensi = Number(res?.konfigurasi?.bobot_presensi ?? pengaturan?.bobot_presensi ?? 30);
+    const bobotKinerja = Number(res?.konfigurasi?.bobot_kinerja ?? pengaturan?.bobot_kinerja ?? 70);
+    const tukinTiers = Array.isArray(res?.konfigurasi?.tukin_tiers) && res.konfigurasi.tukin_tiers.length > 0
+      ? res.konfigurasi.tukin_tiers
+      : (Array.isArray(pengaturan?.tukin_tiers) && pengaturan.tukin_tiers.length > 0
+          ? pengaturan.tukin_tiers
+          : defaultTiers);
+
     const rows = (res?.data ?? []).map((r) => ({
       userId: r.user_id,
       nama: r.nama,
       role: r.role,
       jabatan: r.jabatan || (r.role === 'lurah' ? 'Lurah' : 'Pamong'),
       presensiPersen: r.persentase_presensi ?? 0,
-      kontribusiPresensi: Math.round((r.persentase_presensi ?? 0) * 0.3 * 100) / 100,
+      kontribusiPresensi: Math.round((r.persentase_presensi ?? 0) * (bobotPresensi / 100) * 100) / 100,
       kinerjaPersen: r.persentase_kinerja ?? 0,
-      kontribusiKinerja: Math.round((r.persentase_kinerja ?? 0) * 0.7 * 100) / 100,
+      kontribusiKinerja: Math.round((r.persentase_kinerja ?? 0) * (bobotKinerja / 100) * 100) / 100,
       skor: r.skor_akhir ?? 0,
       tukinPersen: r.persentase_tukin ?? 0,
       paguTukin: r.pagu_tukin ?? 0,
@@ -150,15 +170,9 @@ export const kinerjaService = {
       periodeLabel: monthLabelId(res?.bulan || bulan),
       isLocked: Boolean(res?.is_locked),
       konfigurasi: {
-        bobot_presensi: 30,
-        bobot_kinerja: 70,
-        tukin_tiers: [
-          { min: 90, max: 100, persen: 100, kategori: 'Maksimal' },
-          { min: 81, max: 89, persen: 90, kategori: 'Baik Sekali' },
-          { min: 70, max: 80, persen: 80, kategori: 'Standar' },
-          { min: 61, max: 69, persen: 40, kategori: 'Cukup' },
-          { min: 0, max: 60, persen: 10, kategori: 'Evaluasi' },
-        ],
+        bobot_presensi: bobotPresensi,
+        bobot_kinerja: bobotKinerja,
+        tukin_tiers: tukinTiers,
       },
       data: rows,
     };

@@ -116,6 +116,14 @@ function KegiatanPamong() {
             showToast('Validasi Gagal', 'Mohon isi nama atau deskripsi kegiatan.', 'error');
             return;
         }
+        if (status === 'terkirim' && !uploadedFile && !uploadedFileName) {
+            showToast(
+                'Bukti Fisik Wajib Dilampirkan',
+                'Lampirkan bukti dokumentasi (JPG/PNG/PDF/DOCX maks 5 MB) untuk mengirim laporan (+1 Poin), atau gunakan tombol Simpan Draft.',
+                'error'
+            );
+            return;
+        }
 
         setSubmitting(true);
         try {

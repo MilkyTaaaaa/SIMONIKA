@@ -33,7 +33,7 @@ const toRow = (u, jabatanById) => {
     nip: u.nip ?? '',
     wilayah: u.padukuhan ?? '',
     username: u.username,
-    targetKegiatan: jab?.beban_kerja_minimal_bulanan ?? jab?.target ?? 0,
+    targetKegiatan: u.target_kegiatan ?? jab?.beban_kerja_minimal_bulanan ?? jab?.target ?? 0,
     paguTukin: u.pagu_tukin ?? 0,
     isAktif: u.is_aktif ?? true,
     status: u.is_aktif === false ? 'nonaktif' : 'aktif',
@@ -112,6 +112,7 @@ export const dataMasterService = {
           ? (p.jabatanId ?? (p.jabatan ? await resolveJabatanId(p.jabatan) : null))
           : null,
         padukuhan: p.wilayah || null,
+        target_kegiatan: p.targetKegiatan !== undefined ? Number(p.targetKegiatan) : null,
         pagu_tukin: p.paguTukin ?? 0,
       };
       return await request(E.users, { method: 'POST', body });
@@ -128,6 +129,9 @@ export const dataMasterService = {
       if (p.username !== undefined && p.username !== original.username) body.username = p.username;
       if (p.role !== undefined && p.role !== original.role) body.role = p.role;
       if (p.wilayah !== undefined && (p.wilayah || '') !== (original.wilayah || '')) body.padukuhan = p.wilayah || null;
+      if (p.targetKegiatan !== undefined && Number(p.targetKegiatan) !== Number(original.targetKegiatan)) {
+        body.target_kegiatan = Number(p.targetKegiatan);
+      }
       if (p.paguTukin !== undefined && Number(p.paguTukin) !== Number(original.paguTukin)) body.pagu_tukin = Number(p.paguTukin) || 0;
       if (p.jabatanId !== undefined && p.jabatanId !== original.jabatanId) {
         body.jabatan_id = p.jabatanId;

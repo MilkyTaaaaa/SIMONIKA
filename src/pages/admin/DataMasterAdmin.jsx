@@ -185,6 +185,7 @@ function DataMasterAdmin() {
                     nip: formData.nip.trim(),
                     wilayah: formData.wilayah.trim(),
                     role: roleLower,
+                    targetKegiatan: Number(formData.target) || 0,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
                     jabatanId: roleLower === 'pamong' ? undefined : null,
@@ -201,6 +202,7 @@ function DataMasterAdmin() {
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
                     jabatanId: roleLower === 'pamong' ? undefined : null,
                     wilayah: formData.wilayah.trim(),
+                    targetKegiatan: Number(formData.target) || 0,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                 });
                 showToast('Data Aparatur Ditambahkan', `Akun aparatur ${formData.nama.trim()} berhasil ditambahkan.`);
