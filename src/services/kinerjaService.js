@@ -174,15 +174,26 @@ export const kinerjaService = {
       request(ENDPOINTS.rencanaBulanan, { params: { user_id: userId, bulan } }).catch(() => null),
     ]);
 
-    const kegiatan = (lapRes?.data ?? []).map((k) => ({
-      id: k.id,
-      tgl: k.date ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${k.date}T00:00:00`)) : '—',
-      nama: k.realisasi_kegiatan,
-      deskripsi: k.realisasi_kegiatan,
-      bukti: k.bukti_url ? 'Bukti Terlampir' : '—',
-      buktiUrl: k.bukti_url || null,
-      status: 'Tercatat',
-    }));
+    const kegiatan = (lapRes?.data ?? []).map((k) => {
+      const rawText = String(k.realisasi_kegiatan || k.nama || '').trim();
+      const tagMatch = rawText.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
+      const kategori = tagMatch ? tagMatch[1] : (k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian'));
+      const cleanName = tagMatch ? (rawText.slice(tagMatch[0].length).trim() || rawText) : rawText;
+      const verif = k.verifikasi || 'menunggu';
+      const statusLabel = verif === 'disetujui' ? 'Disetujui' : verif === 'ditolak' ? 'Ditolak' : (k.status === 'draft' ? 'Draft' : 'Menunggu Verifikasi');
+      return {
+        id: k.id,
+        tgl: k.date ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${k.date}T00:00:00`)) : '—',
+        nama: cleanName,
+        kategori,
+        deskripsi: k.deskripsi || cleanName,
+        bukti: k.bukti_url ? 'Bukti Terlampir' : '—',
+        buktiUrl: k.bukti_url || null,
+        status: statusLabel,
+        verifikasi: verif,
+        catatanVerifikasi: k.catatan_verifikasi || null,
+      };
+    });
 
     return {
       rencanaBulanan: renRes?.rencana_kegiatan || null,

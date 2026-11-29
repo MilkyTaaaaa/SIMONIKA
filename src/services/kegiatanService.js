@@ -23,26 +23,52 @@ const toForm = (p) => {
   return clean;
 };
 
-const mapLaporan = (r) => ({
-  id: r.id,
-  userId: r.user_id,
-  namaPegawai: r.nama || '—',
-  jabatan: r.jabatan || 'Pamong',
-  tanggalIso: r.date,
-  tanggal: formatTanggalId(r.date),
-  nama: r.realisasi_kegiatan,
-  lokasi: r.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Kalurahan Hargomulyo',
-  kategori: r.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian',
-  deskripsi: r.realisasi_kegiatan,
-  output: r.bukti_url ? 'Bukti Terlampir' : '—',
-  kendala: '—',
-  bukti: r.bukti_url ? 'Lihat Bukti' : '—',
-  buktiUrl: r.bukti_url || null,
-  buktiNama: r.bukti_url ? 'Dokumen Bukti' : null,
-  isMalam: Boolean(r.is_luar_jam_kerja),
-  status: 'terkirim',
-  disetujui: true,
-});
+const parseKategoriTag = (rawText, fallbackKategori) => {
+  const text = String(rawText || '').trim();
+  const match = text.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
+  if (match) {
+    return {
+      kategori: match[1],
+      cleanText: text.slice(match[0].length).trim() || text,
+    };
+  }
+  return { kategori: fallbackKategori, cleanText: text };
+};
+
+const encodeWithKategori = (kategori, text) => {
+  const clean = String(text || '').trim();
+  if (!kategori || /^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam)/i.test(clean)) {
+    return clean;
+  }
+  return `[${kategori}] ${clean}`;
+};
+
+const mapLaporan = (r) => {
+  const defaultKat = r.kategori || (r.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian');
+  const parsed = parseKategoriTag(r.realisasi_kegiatan || r.nama, defaultKat);
+  return {
+    id: r.id,
+    userId: r.user_id,
+    namaPegawai: r.nama || r.namaPegawai || '—',
+    jabatan: r.jabatan || 'Pamong',
+    tanggalIso: r.date || r.tanggalIso || r.tanggal,
+    tanggal: formatTanggalId(r.date || r.tanggalIso || r.tanggal),
+    nama: parsed.cleanText,
+    lokasi: r.lokasi || (r.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Kalurahan Hargomulyo'),
+    kategori: parsed.kategori,
+    deskripsi: r.deskripsi || parsed.cleanText,
+    output: r.output || (r.bukti_url ? 'Bukti Terlampir' : '—'),
+    kendala: r.kendala || '—',
+    bukti: r.bukti_url ? 'Lihat Bukti' : '—',
+    buktiUrl: r.bukti_url || null,
+    buktiNama: r.bukti_nama || (r.bukti_url ? 'Dokumen Bukti' : null),
+    isMalam: Boolean(r.is_luar_jam_kerja || r.isMalam),
+    status: r.status || 'terkirim',
+    verifikasi: r.verifikasi || 'menunggu',
+    catatanVerifikasi: r.catatan_verifikasi || r.catatanVerifikasi || null,
+    disetujui: r.verifikasi === 'disetujui',
+  };
+};
 
 export const kegiatanService = {
   async list(params = {}) {
@@ -50,6 +76,7 @@ export const kegiatanService = {
       params: {
         bulan: params.bulan,
         user_id: params.user_id,
+        status: params.status,
         per_page: params.per_page || 100,
       },
     });
@@ -57,20 +84,29 @@ export const kegiatanService = {
     return { data: rows };
   },
 
-  create: (p) =>
-    request(ENDPOINTS.laporanHarian.list, {
+  create: (p) => {
+    const kategori = p.kategori || 'Laporan Harian';
+    const rawDesc = p.deskripsi || p.nama || p.realisasi_kegiatan;
+    return request(ENDPOINTS.laporanHarian.list, {
       method: 'POST',
       body: toForm({
         date: p.tanggal || p.date,
-        realisasi_kegiatan: p.deskripsi || p.nama || p.realisasi_kegiatan,
+        realisasi_kegiatan: encodeWithKategori(kategori, rawDesc),
+        kategori,
+        status: p.status || 'terkirim',
         is_luar_jam_kerja: Boolean(p.is_malam || p.is_luar_jam_kerja),
         bukti: p.bukti,
       }),
-    }),
+    });
+  },
 
   update: (id, p) => {
+    const kategori = p.kategori;
+    const rawDesc = p.deskripsi || p.nama || p.realisasi_kegiatan;
     const body = toForm({
-      realisasi_kegiatan: p.deskripsi || p.nama || p.realisasi_kegiatan,
+      realisasi_kegiatan: kategori ? encodeWithKategori(kategori, rawDesc) : rawDesc,
+      kategori,
+      status: p.status,
       is_luar_jam_kerja: Boolean(p.is_malam || p.is_luar_jam_kerja),
       bukti: p.bukti,
     });
@@ -80,6 +116,14 @@ export const kegiatanService = {
     }
     return request(ENDPOINTS.laporanHarian.item(id), { method: 'PUT', body });
   },
+
+  kirim: (id) => request(`${ENDPOINTS.laporanHarian.item(id)}/kirim`, { method: 'POST' }),
+
+  verifikasi: (id, { status, catatan }) =>
+    request(`${ENDPOINTS.laporanHarian.item(id)}/verifikasi`, {
+      method: 'PATCH',
+      body: { verifikasi: status, catatan_verifikasi: catatan || null },
+    }),
 
   remove: (id) => request(ENDPOINTS.laporanHarian.item(id), { method: 'DELETE' }),
 

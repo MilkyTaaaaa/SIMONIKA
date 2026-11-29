@@ -78,17 +78,35 @@ function TukinAdmin() {
         }
     };
 
-    const totalBobot = Number(bobotPresensi) + Number(bobotKinerja);
+    const numPresensi = Number(bobotPresensi);
+    const numKinerja = Number(bobotKinerja);
+    const totalBobot = numPresensi + numKinerja;
+    const isBobotRangeValid = !Number.isNaN(numPresensi) && !Number.isNaN(numKinerja)
+        && numPresensi >= 0 && numPresensi <= 100
+        && numKinerja >= 0 && numKinerja <= 100
+        && totalBobot === 100;
+    const invalidTierIndices = tiers
+        .map((t, idx) => (Number.isNaN(Number(t.persen)) || Number(t.persen) < 0 || Number(t.persen) > 100 ? idx : -1))
+        .filter((idx) => idx !== -1);
+    const isTiersValid = invalidTierIndices.length === 0;
+    const isConfigValid = isBobotRangeValid && isTiersValid;
 
     const handleSaveConfig = async (e) => {
         e.preventDefault();
-        if (totalBobot !== 100) return;
+        if (!isBobotRangeValid) {
+            showToast('Total bobot presensi dan kinerja harus 100% (masing-masing 0–100%).');
+            return;
+        }
+        if (!isTiersValid) {
+            showToast('Persentase TUKIN pada setiap tier Section B harus berada di rentang 0–100%.');
+            return;
+        }
         setSubmitting(true);
         try {
             await pengaturanService.updatePengaturan({
-                bobot_presensi: Number(bobotPresensi),
-                bobot_kinerja: Number(bobotKinerja),
-                tukin_tiers: tiers,
+                bobot_presensi: numPresensi,
+                bobot_kinerja: numKinerja,
+                tukin_tiers: tiers.map((t) => ({ ...t, persen: Number(t.persen) })),
             });
             showToast('Konfigurasi bobot dan aturan konversi TUKIN berhasil disimpan ke database.');
             await loadData();
@@ -404,6 +422,8 @@ function TukinAdmin() {
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                     <input
                                                         type="number"
+                                                        min={0}
+                                                        max={100}
                                                         className="admin-form-input"
                                                         value={bobotPresensi}
                                                         onChange={(e) => setBobotPresensi(e.target.value)}
@@ -420,6 +440,8 @@ function TukinAdmin() {
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                     <input
                                                         type="number"
+                                                        min={0}
+                                                        max={100}
                                                         className="admin-form-input"
                                                         value={bobotKinerja}
                                                         onChange={(e) => setBobotKinerja(e.target.value)}
@@ -455,8 +477,8 @@ function TukinAdmin() {
                                             SECTION B: ATURAN KONVERSI SKOR TUKIN
                                         </h4>
 
-                                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
-                                            <table className="admin-table">
+                                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                                            <table className="admin-table" style={{ minWidth: '480px' }}>
                                                 <thead>
                                                     <tr>
                                                         <th>Rentang Skor</th>
@@ -465,19 +487,29 @@ function TukinAdmin() {
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    {tiers.map((t, idx) => (
+                                                    {tiers.map((t, idx) => {
+                                                        const tierInvalid = invalidTierIndices.includes(idx);
+                                                        return (
                                                         <tr key={idx}>
-                                                            <td style={{ fontWeight: 600 }}>{formatTierRange(t)}</td>
+                                                            <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatTierRange(t)}</td>
                                                             <td>
                                                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                                                                     <input
                                                                         type="number"
+                                                                        min={0}
+                                                                        max={100}
                                                                         className="admin-form-input"
-                                                                        style={{ width: '70px', padding: '6px 10px', textAlign: 'center' }}
+                                                                        style={{
+                                                                            width: '82px',
+                                                                            padding: '6px 10px',
+                                                                            textAlign: 'center',
+                                                                            borderColor: tierInvalid ? '#dc2626' : undefined,
+                                                                            backgroundColor: tierInvalid ? '#fef2f2' : undefined,
+                                                                        }}
                                                                         value={t.persen}
                                                                         onChange={(e) => {
                                                                             const next = [...tiers];
-                                                                            next[idx] = { ...next[idx], persen: Number(e.target.value) };
+                                                                            next[idx] = { ...next[idx], persen: e.target.value === '' ? '' : Number(e.target.value) };
                                                                             setTiers(next);
                                                                         }}
                                                                     />
@@ -486,10 +518,26 @@ function TukinAdmin() {
                                                             </td>
                                                             <td><span className={TIER_BADGES[idx] || 'badge-status-blue'}>{t.kategori}</span></td>
                                                         </tr>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </tbody>
                                             </table>
                                         </div>
+
+                                        {!isTiersValid && (
+                                            <div style={{
+                                                background: '#fef2f2',
+                                                border: '1px solid #fecaca',
+                                                borderRadius: '8px',
+                                                padding: '10px 14px',
+                                                marginTop: '10px',
+                                                fontSize: '12.5px',
+                                                fontWeight: 600,
+                                                color: '#dc2626',
+                                            }}>
+                                                Persentase TUKIN pada setiap tier Section B harus berada di rentang 0–100%.
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
@@ -505,7 +553,7 @@ function TukinAdmin() {
                                     <button
                                         type="submit"
                                         className="btn-teal"
-                                        disabled={totalBobot !== 100 || submitting}
+                                        disabled={!isConfigValid || submitting}
                                     >
                                         <CheckCircle2 size={16} />
                                         <span>{submitting ? 'Menyimpan...' : 'Simpan Konfigurasi'}</span>

@@ -12,7 +12,8 @@ import {
     Trash2,
     Send,
     X,
-    Camera
+    Camera,
+    AlertCircle
 } from 'lucide-react';
 import './kegiatanpamong.css';
 import { kegiatanService } from '../../services/kegiatanService';
@@ -44,9 +45,9 @@ function KegiatanPamong() {
     const [toast, setToast] = useState(null);
     const fileInputRef = useRef(null);
 
-    const showToast = (title, message) => {
-        setToast({ title, message });
-        setTimeout(() => setToast(null), 4000);
+    const showToast = (title, message, type = 'success') => {
+        setToast({ title, message, type });
+        setTimeout(() => setToast(null), 4500);
     };
 
     const loadData = useCallback(async () => {
@@ -72,12 +73,25 @@ function KegiatanPamong() {
         loadData();
     }, [loadData]);
 
+    const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'pdf', 'docx'];
+    const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
     const handleFileUpload = (e) => {
         const file = e.target.files?.[0];
-        if (file) {
-            setUploadedFile(file);
-            setUploadedFileName(file.name);
+        if (!file) return;
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (!ALLOWED_EXTS.includes(ext)) {
+            showToast('Format File Tidak Didukung', 'Gunakan berkas berformat JPG, PNG, PDF, atau DOCX.', 'error');
+            e.target.value = '';
+            return;
         }
+        if (file.size > MAX_FILE_BYTES) {
+            showToast('Ukuran File Terlalu Besar', 'Ukuran bukti dokumentasi maksimal 5 MB.', 'error');
+            e.target.value = '';
+            return;
+        }
+        setUploadedFile(file);
+        setUploadedFileName(file.name);
     };
 
     const resetForm = () => {
@@ -94,18 +108,23 @@ function KegiatanPamong() {
         const descText = deskripsi.trim();
         const titleText = nama.trim() || (descText.length > 60 ? `${descText.slice(0, 60)}...` : descText);
 
+        if (!tanggal) {
+            showToast('Validasi Gagal', 'Tanggal kegiatan wajib diisi.', 'error');
+            return;
+        }
         if (!titleText) {
-            showToast('Validasi Gagal', 'Mohon isi nama atau deskripsi kegiatan.');
+            showToast('Validasi Gagal', 'Mohon isi nama atau deskripsi kegiatan.', 'error');
             return;
         }
 
         setSubmitting(true);
         try {
+            const normalizedKategori = tipeEntri === 'Pilih Tipe Rencana' ? 'Laporan Harian' : tipeEntri;
             const payload = {
                 tanggal,
                 nama: titleText,
                 lokasi: lokasi.trim() || 'Balai Kalurahan Hargomulyo',
-                kategori: tipeEntri === 'Pilih Tipe Rencana' ? 'Kegiatan Harian' : tipeEntri,
+                kategori: normalizedKategori,
                 deskripsi: descText || titleText,
                 status,
                 bukti: uploadedFile || undefined,
@@ -115,19 +134,23 @@ function KegiatanPamong() {
                 await kegiatanService.update(editingId, payload);
                 showToast(
                     status === 'terkirim' ? 'Laporan Berhasil Terkirim' : 'Draft Berhasil Diperbarui',
-                    status === 'terkirim' ? 'Laporan Kegiatan berhasil terkirim dan tercatat.' : 'Draft laporan kegiatan berhasil diperbarui.'
+                    status === 'terkirim' ? 'Laporan Kegiatan berhasil terkirim dan tercatat.' : 'Draft laporan kegiatan berhasil diperbarui.',
+                    'success'
                 );
             } else {
                 await kegiatanService.create(payload);
                 showToast(
                     status === 'terkirim' ? 'Laporan Berhasil Terkirim' : 'Draft Berhasil Disimpan',
-                    status === 'terkirim' ? 'Laporan Kegiatan berhasil terkirim dan tercatat.' : 'Laporan Kegiatan berhasil disimpan dalam draft.'
+                    status === 'terkirim' ? 'Laporan Kegiatan berhasil terkirim dan tercatat.' : 'Laporan Kegiatan berhasil disimpan dalam draft.',
+                    'success'
                 );
             }
-            resetForm();
+            if (status === 'terkirim') {
+                resetForm();
+            }
             await loadData();
         } catch (err) {
-            showToast('Gagal Menyimpan', errorMessage(err));
+            showToast('Gagal Menyimpan', errorMessage(err), 'error');
         } finally {
             setSubmitting(false);
         }
@@ -151,17 +174,17 @@ function KegiatanPamong() {
             showToast('Laporan Dihapus', 'Draft laporan kegiatan berhasil dihapus.');
             await loadData();
         } catch (err) {
-            showToast('Gagal Menghapus', errorMessage(err));
+            showToast('Gagal Menghapus', errorMessage(err), 'error');
         }
     };
 
     const handleSendDraft = async (id) => {
         try {
             await kegiatanService.kirim(id);
-            showToast('Laporan Berhasil Terkirim', 'Laporan Kegiatan berhasil terkirim dan tercatat.');
+            showToast('Laporan Berhasil Terkirim', 'Laporan Kegiatan berhasil terkirim dan tercatat.', 'success');
             await loadData();
         } catch (err) {
-            showToast('Gagal Mengirim', errorMessage(err));
+            showToast('Gagal Mengirim', errorMessage(err), 'error');
         }
     };
 
@@ -180,9 +203,19 @@ function KegiatanPamong() {
         <DashboardLayout>
             <div className="kegiatan-container">
                 {toast && (
-                    <div className="custom-png-toast" role="status" aria-live="polite">
-                        <div className="custom-toast-icon">
-                            <CheckCircle2 size={18} color="#ffffff" />
+                    <div
+                        className="custom-png-toast"
+                        role="alert"
+                        aria-live="polite"
+                        style={toast.type === 'error' ? { backgroundColor: '#dc2626', borderColor: '#b91c1c' } : undefined}
+                    >
+                        <div
+                            className="custom-toast-icon"
+                            style={toast.type === 'error' ? { backgroundColor: 'rgba(255,255,255,0.2)' } : undefined}
+                        >
+                            {toast.type === 'error'
+                                ? <AlertCircle size={18} color="#ffffff" />
+                                : <CheckCircle2 size={18} color="#ffffff" />}
                         </div>
                         <div className="custom-toast-content">
                             <p className="custom-toast-title">{toast.title}</p>
@@ -425,7 +458,7 @@ function KegiatanPamong() {
 
                                 <div className="form-field-group">
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <label className="form-field-label">Bukti Fisik (Foto / PDF maks 5 MB)</label>
+                                        <label className="form-field-label">Bukti Fisik (JPG / PNG / PDF / DOCX maks 5 MB)</label>
                                         <span style={{ fontSize: '11px', color: '#dc2626', fontWeight: 600 }}>Tanpa Format Video</span>
                                     </div>
 
@@ -433,7 +466,7 @@ function KegiatanPamong() {
                                         type="file"
                                         ref={fileInputRef}
                                         style={{ display: 'none' }}
-                                        accept=".jpg,.jpeg,.png,.pdf"
+                                        accept=".jpg,.jpeg,.png,.pdf,.docx"
                                         onChange={handleFileUpload}
                                     />
 

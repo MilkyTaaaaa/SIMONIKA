@@ -4,6 +4,7 @@ import DashboardLayoutLurah from "../../components/DashboardLayoutLurah";
 import { useClock } from "../../hooks/useClock";
 import { Clock, Eye, CheckCircle2, ArrowLeft, FileText, AlertCircle, Plus } from "lucide-react";
 import { kinerjaService } from "../../services/kinerjaService";
+import { kegiatanService } from "../../services/kegiatanService";
 import { dashboardService } from "../../services/dashboardService";
 import { feedbackService } from "../../services/feedbackService";
 import { errorMessage } from "../../services/apiClient";
@@ -71,10 +72,16 @@ function KinerjaLurah() {
         setTimeout(() => setToastMessage(null), 3500);
     };
 
+    const [verifyingId, setVerifyingId] = useState(null);
+    const [rejectingId, setRejectingId] = useState(null);
+    const [rejectReason, setRejectReason] = useState("");
+
     const handleOpenDetailPamong = async (p) => {
         setSelectedPamong(p);
         setCurrentView("detail-pamong");
         setPamongKegiatan([]);
+        setRejectingId(null);
+        setRejectReason("");
         setDetailLoading(true);
         try {
             const res = await kinerjaService.getDetail(p.userId, { bulan: currentPeriode });
@@ -83,6 +90,28 @@ function KinerjaLurah() {
             setPamongKegiatan([]);
         } finally {
             setDetailLoading(false);
+        }
+    };
+
+    const handleVerifyKegiatan = async (kegId, status, catatan = "") => {
+        if (status === 'ditolak' && !catatan.trim()) {
+            showToast("Alasan penolakan wajib diisi.");
+            return;
+        }
+        setVerifyingId(kegId);
+        try {
+            await kegiatanService.verifikasi(kegId, { status, catatan: catatan.trim() });
+            showToast(status === 'disetujui' ? "Laporan kegiatan berhasil disetujui." : "Laporan kegiatan ditolak dengan catatan.");
+            setRejectingId(null);
+            setRejectReason("");
+            if (selectedPamong) {
+                const res = await kinerjaService.getDetail(selectedPamong.userId, { bulan: currentPeriode });
+                setPamongKegiatan(res?.kegiatan ?? []);
+            }
+        } catch (err) {
+            showToast(errorMessage(err));
+        } finally {
+            setVerifyingId(null);
         }
     };
 
@@ -218,13 +247,25 @@ function KinerjaLurah() {
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                     {pamongKegiatan.map((keg) => (
                                         <div key={keg.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                <span style={{ fontSize: '13px', fontWeight: 600, color: '#008eaa' }}>{keg.tgl}</span>
-                                                <span className="lurah-badge lurah-badge-green">{keg.status}</span>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#008eaa' }}>{keg.tgl}</span>
+                                                    {keg.kategori && (
+                                                        <span className="lurah-badge lurah-badge-blue">{keg.kategori}</span>
+                                                    )}
+                                                </div>
+                                                <span className={`lurah-badge ${keg.verifikasi === 'disetujui' ? 'lurah-badge-green' : keg.verifikasi === 'ditolak' ? 'lurah-badge-red' : 'lurah-badge-yellow'}`}>
+                                                    {keg.status}
+                                                </span>
                                             </div>
                                             <div>
                                                 <h4 style={{ margin: '0 0 4px 0', fontSize: '13.5px', color: '#0f172a', fontWeight: 700 }}>{keg.nama}</h4>
                                                 <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>{keg.deskripsi || keg.lokasi || '—'}</p>
+                                                {keg.catatanVerifikasi && (
+                                                    <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#b91c1c', fontWeight: 500 }}>
+                                                        Catatan Verifikasi: {keg.catatanVerifikasi}
+                                                    </p>
+                                                )}
                                             </div>
                                             {keg.bukti && keg.bukti !== '—' && (
                                                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -238,6 +279,55 @@ function KinerjaLurah() {
                                                         />
                                                     ) : (
                                                         <span style={{ fontSize: '12.5px', color: '#334155', fontWeight: 500 }}>{keg.bukti}</span>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {keg.verifikasi !== 'disetujui' && (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
+                                                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                                        <button
+                                                            type="button"
+                                                            className="lurah-btn-primary"
+                                                            style={{ padding: '6px 14px', fontSize: '12px' }}
+                                                            disabled={verifyingId === keg.id}
+                                                            onClick={() => handleVerifyKegiatan(keg.id, 'disetujui')}
+                                                        >
+                                                            <CheckCircle2 size={14} />
+                                                            <span>{verifyingId === keg.id ? 'Memproses...' : 'Setujui Laporan'}</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="lurah-btn-outline"
+                                                            style={{ padding: '6px 14px', fontSize: '12px', color: '#dc2626', borderColor: '#fca5a5' }}
+                                                            disabled={verifyingId === keg.id}
+                                                            onClick={() => {
+                                                                setRejectingId(rejectingId === keg.id ? null : keg.id);
+                                                                setRejectReason('');
+                                                            }}
+                                                        >
+                                                            <span>Tolak Laporan</span>
+                                                        </button>
+                                                    </div>
+                                                    {rejectingId === keg.id && (
+                                                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                            <input
+                                                                type="text"
+                                                                className="lurah-form-input"
+                                                                style={{ flex: 1, minWidth: '220px' }}
+                                                                placeholder="Tuliskan alasan penolakan laporan..."
+                                                                value={rejectReason}
+                                                                onChange={(e) => setRejectReason(e.target.value)}
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                className="lurah-btn-primary"
+                                                                style={{ background: '#dc2626', padding: '8px 14px', fontSize: '12px' }}
+                                                                disabled={verifyingId === keg.id}
+                                                                onClick={() => handleVerifyKegiatan(keg.id, 'ditolak', rejectReason)}
+                                                            >
+                                                                Kirim Penolakan
+                                                            </button>
+                                                        </div>
                                                     )}
                                                 </div>
                                             )}

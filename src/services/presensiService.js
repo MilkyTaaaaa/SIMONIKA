@@ -36,10 +36,20 @@ const monthLabelId = (ym) => {
   return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(d);
 };
 
+const resolveIzinSubType = (r) => {
+  const t = String(r?.type || '').toLowerCase();
+  const ket = String(r?.keterangan || '').trim();
+  if (t === 'sakit' || /^\[SAKIT\]/i.test(ket)) return { jenis: 'sakit', label: 'Sakit' };
+  if (t === 'cuti' || /^\[CUTI\]/i.test(ket)) return { jenis: 'cuti', label: 'Cuti' };
+  return { jenis: 'izin', label: 'Izin' };
+};
+
 const groupPresensiRows = (rawRows = []) => {
   const map = new Map();
   for (const r of rawRows) {
     const key = `${r.user_id}_${r.date}`;
+    const isIzinType = ['izin', 'sakit', 'cuti'].includes(r.type);
+    const izinMeta = isIzinType ? resolveIzinSubType(r) : null;
     if (!map.has(key)) {
       map.set(key, {
         id: r.id,
@@ -50,10 +60,10 @@ const groupPresensiRows = (rawRows = []) => {
         tanggal: formatTanggalId(r.date),
         jamMasuk: '--:-- WIB',
         jamPulang: '--:-- WIB',
-        jenis: r.type,
-        jenisLabel: r.type === 'datang' ? 'Hadir' : r.type === 'tugas_luar' ? 'Tugas Luar' : r.type === 'izin' ? 'Izin' : r.type,
-        status: r.is_terlambat ? 'terlambat' : (r.type === 'datang' ? 'tepat_waktu' : r.type),
-        statusLabel: r.type === 'datang' ? (r.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : (r.type === 'tugas_luar' ? 'Tugas Luar' : 'Izin'),
+        jenis: isIzinType ? izinMeta.jenis : r.type,
+        jenisLabel: r.type === 'datang' ? 'Hadir' : r.type === 'tugas_luar' ? 'Tugas Luar' : isIzinType ? izinMeta.label : r.type,
+        status: r.is_terlambat ? 'terlambat' : (r.type === 'datang' ? 'tepat_waktu' : (isIzinType ? izinMeta.jenis : r.type)),
+        statusLabel: r.type === 'datang' ? (r.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : (r.type === 'tugas_luar' ? 'Tugas Luar' : (isIzinType ? izinMeta.label : r.type)),
         lampiran: {
           label: r.bukti_type === 'surat_tugas' ? 'Surat Tugas' : (r.bukti_type === 'selfie' ? 'Swafoto Wajah' : (r.keterangan ? 'Alasan' : '—')),
           url: r.bukti_url || null,
@@ -73,11 +83,11 @@ const groupPresensiRows = (rawRows = []) => {
       if (r.keterangan && !entry.detail) entry.detail = r.keterangan;
     } else {
       entry.id = r.id;
-      entry.jenis = r.type;
-      entry.jenisLabel = r.type === 'datang' ? 'Hadir' : r.type === 'tugas_luar' ? 'Tugas Luar' : 'Izin';
-      entry.status = r.is_terlambat ? 'terlambat' : (r.type === 'datang' ? 'tepat_waktu' : r.type);
-      entry.statusLabel = r.type === 'datang' ? (r.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : (r.type === 'tugas_luar' ? 'Tugas Luar' : 'Izin');
-      entry.jamMasuk = r.time && r.type !== 'izin' ? `${r.time.slice(0, 5)} WIB` : '--:-- WIB';
+      entry.jenis = isIzinType ? izinMeta.jenis : r.type;
+      entry.jenisLabel = r.type === 'datang' ? 'Hadir' : r.type === 'tugas_luar' ? 'Tugas Luar' : isIzinType ? izinMeta.label : r.type;
+      entry.status = r.is_terlambat ? 'terlambat' : (r.type === 'datang' ? 'tepat_waktu' : (isIzinType ? izinMeta.jenis : r.type));
+      entry.statusLabel = r.type === 'datang' ? (r.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : (r.type === 'tugas_luar' ? 'Tugas Luar' : (isIzinType ? izinMeta.label : r.type));
+      entry.jamMasuk = r.time && !isIzinType ? `${r.time.slice(0, 5)} WIB` : '--:-- WIB';
       if (r.bukti_url) {
         entry.foto = r.bukti_url;
         entry.lampiran = {
@@ -107,19 +117,20 @@ export const presensiService = {
     const rows = (res?.data ?? []).filter((r) => !uid || Number(r.user_id) === uid);
     const masuk = rows.find((r) => r.type === 'datang');
     const tugas = rows.find((r) => r.type === 'tugas_luar');
-    const izin = rows.find((r) => r.type === 'izin');
+    const izin = rows.find((r) => ['izin', 'sakit', 'cuti'].includes(r.type));
     const pulang = rows.find((r) => r.type === 'pulang');
 
+    const izinMeta = izin ? resolveIzinSubType(izin) : null;
     let statusLabel = null;
     if (masuk) statusLabel = masuk.is_terlambat ? 'Terlambat' : 'Tepat Waktu';
     else if (tugas) statusLabel = 'Tugas Luar';
-    else if (izin) statusLabel = 'Izin';
+    else if (izin) statusLabel = izinMeta.label;
 
     return {
       datang: masuk ? { waktu: masuk.time?.slice(0, 5), status: masuk.is_terlambat ? 'terlambat' : 'tepat_waktu' } : null,
       pulang: pulang ? { waktu: pulang.time?.slice(0, 5) } : null,
       tugasLuar: tugas ? { lokasi: tugas.keterangan, status: 'tercatat' } : null,
-      izin: izin ? { jenis: 'izin', status: 'tercatat' } : null,
+      izin: izin ? { jenis: izinMeta.jenis, label: izinMeta.label, status: 'tercatat' } : null,
       statusLabel,
     };
   },

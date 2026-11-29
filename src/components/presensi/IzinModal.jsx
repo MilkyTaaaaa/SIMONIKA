@@ -8,8 +8,20 @@ import { todayIso } from '../../utils/format.js';
 
 const JENIS = [{ v: 'sakit', l: 'Sakit' }, { v: 'izin', l: 'Izin' }, { v: 'cuti', l: 'Cuti' }];
 
+const countWorkdays = (startIso, endIso) => {
+  const start = new Date(`${startIso}T00:00:00`);
+  const end = new Date(`${endIso}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+  let days = 0;
+  for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) days += 1;
+  }
+  return days;
+};
+
 export default function IzinModal({ user, onClose, onSuccess }) {
-  const quota = useAsync(() => presensiService.getIzinQuota(), []);
+  const quota = useAsync(() => presensiService.getIzinQuota(user?.id), [user?.id]);
   const [jenis, setJenis] = useState('izin');
   const [mulai, setMulai] = useState(todayIso());
   const [selesai, setSelesai] = useState(todayIso());
@@ -21,6 +33,11 @@ export default function IzinModal({ user, onClose, onSuccess }) {
     if (!alasan.trim()) return setError('Alasan dan keterangan wajib diisi.');
     if (!mulai || !selesai) return setError('Tanggal mulai dan selesai wajib diisi.');
     if (selesai < mulai) return setError('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+    const requestedDays = countWorkdays(mulai, selesai);
+    if (requestedDays === 0) return setError('Pengajuan izin hanya dapat dilakukan pada hari kerja (Senin–Jumat).');
+    if (quota.data && requestedDays > quota.data.sisa) {
+      return setError(`Pengajuan (${requestedDays} hari kerja) melebihi sisa kuota izin bulan ini (${quota.data.sisa} hari tersisa dari maksimal ${quota.data.maksimalPerBulan} hari/bulan).`);
+    }
     setBusy(true); setError('');
     try {
       onSuccess(await presensiService.createIzin({ jenis, tanggalMulai: mulai, tanggalSelesai: selesai, alasan: alasan.trim() }));

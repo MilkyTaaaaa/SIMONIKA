@@ -117,12 +117,16 @@ export const dashboardService = {
 
     const agendaList = (lapRes?.data ?? []).map((k) => {
       const d = k.date ? new Date(`${k.date}T00:00:00`) : new Date();
+      const rawText = String(k.realisasi_kegiatan || '').trim();
+      const tagMatch = rawText.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
+      const label = tagMatch ? tagMatch[1] : (k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Laporan Harian'));
+      const cleanTitle = tagMatch ? (rawText.slice(tagMatch[0].length).trim() || rawText) : rawText;
       return {
         id: k.id,
         day: String(d.getDate()).padStart(2, '0'),
         month: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(d),
-        title: k.realisasi_kegiatan,
-        desc: k.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Laporan Harian Pamong',
+        title: cleanTitle,
+        desc: label,
       };
     });
 

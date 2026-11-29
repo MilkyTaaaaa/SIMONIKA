@@ -284,4 +284,86 @@ class SimonikaApiTest extends TestCase
             ->assertJsonCount(1, 'items')
             ->assertJsonPath('items.0.id', $pamongPresensiId);
     }
+
+    public function test_uat_master_tukin_validation_sakit_quota_draft_and_lurah_verification(): void
+    {
+        // B-5: Tolak tier TUKIN > 100% (10.000%) atau bobot != 100%
+        $this->actingAs($this->admin, 'sanctum');
+        $this->putJson('/api/pengaturan-sistem', [
+            'bobot_presensi' => 40,
+            'bobot_kinerja' => 40,
+        ])->assertStatus(422);
+
+        $this->putJson('/api/pengaturan-sistem', [
+            'bobot_presensi' => 30,
+            'bobot_kinerja' => 70,
+            'tukin_tiers' => [
+                ['min' => 90, 'max' => 100, 'persen' => 10000, 'kategori' => 'Maksimal'],
+            ],
+        ])->assertStatus(422);
+
+        // C-4 & C-N3: Presensi Sakit tercatat sebagai 'sakit' & kuota > 5 hari ditolak
+        $this->actingAs($this->pamong, 'sanctum');
+        $this->postJson('/api/presensi/izin', [
+            'jenis' => 'sakit',
+            'tanggalMulai' => now()->toDateString(),
+            'tanggalSelesai' => now()->toDateString(),
+            'keterangan' => 'Demam tinggi',
+        ])->assertCreated()
+            ->assertJsonPath('data.jenis', 'sakit');
+
+        // Tanggal bentrok ditolak
+        $this->postJson('/api/presensi/izin', [
+            'jenis' => 'izin',
+            'tanggalMulai' => now()->toDateString(),
+            'tanggalSelesai' => now()->toDateString(),
+            'keterangan' => 'Urusan keluarga',
+        ])->assertStatus(422);
+
+        // Melebihi kuota 5 hari/bulan ditolak
+        $this->postJson('/api/presensi/izin', [
+            'jenis' => 'cuti',
+            'tanggalMulai' => now()->addDays(1)->toDateString(),
+            'tanggalSelesai' => now()->addDays(6)->toDateString(),
+            'keterangan' => 'Cuti panjang',
+        ])->assertStatus(422);
+
+        // C-5 & D-3: Draft tidak menambah poin kinerja; kirim -> Lurah verifikasi disetujui -> terkunci
+        $draft = $this->postJson('/api/kegiatan', [
+            'tanggal' => now()->toDateString(),
+            'nama' => 'Rencana Bulanan Pelayanan',
+            'kategori' => 'Rencana Bulanan',
+            'deskripsi' => 'Menyusun rencana kerja bulanan',
+            'status' => 'draft',
+        ])->assertCreated();
+        $kegId = $draft->json('data.id');
+
+        $this->getJson('/api/kinerja/saya')
+            ->assertOk()
+            ->assertJsonPath('ringkasan.realisasi', 0);
+
+        $this->postJson("/api/kegiatan/{$kegId}/kirim")->assertOk();
+
+        $this->getJson('/api/kinerja/saya')
+            ->assertOk()
+            ->assertJsonPath('ringkasan.realisasi', 1);
+
+        // Pamong tidak boleh verifikasi sendiri
+        $this->patchJson("/api/kegiatan/{$kegId}/verifikasi", [
+            'verifikasi' => 'disetujui',
+        ])->assertForbidden();
+
+        // Lurah menyetujui laporan
+        $this->actingAs($this->lurah, 'sanctum');
+        $this->patchJson("/api/kegiatan/{$kegId}/verifikasi", [
+            'verifikasi' => 'disetujui',
+        ])->assertOk()
+            ->assertJsonPath('data.verifikasi', 'disetujui');
+
+        // Laporan yang sudah disetujui tidak boleh diedit Pamong
+        $this->actingAs($this->pamong, 'sanctum');
+        $this->putJson("/api/kegiatan/{$kegId}", [
+            'nama' => 'Ubah setelah disetujui',
+        ])->assertStatus(422);
+    }
 }

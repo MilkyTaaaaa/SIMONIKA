@@ -140,7 +140,7 @@ function DataMasterAdmin() {
             nip: item.nip || '',
             wilayah: item.wilayah || '',
             username: item.username,
-            password: '••••••••',
+            password: '',
             target: item.targetKegiatan ?? item.target ?? 20,
             pagu: item.paguTukin ? `Rp ${item.paguTukin.toLocaleString('id-ID')}` : (item.pagu || 'Rp 2200000'),
         });
@@ -167,33 +167,43 @@ function DataMasterAdmin() {
         }
 
         const roleLower = formData.role.toLowerCase();
+        const trimmedPassword = formData.password.trim();
+        if (!editingItem && trimmedPassword.length < 6) {
+            showToast('Validasi Gagal', 'Password minimal 6 karakter.');
+            return;
+        }
+        if (editingItem && trimmedPassword && trimmedPassword.length < 6) {
+            showToast('Validasi Gagal', 'Password baru minimal 6 karakter.');
+            return;
+        }
         setSubmitting(true);
         try {
             if (editingItem) {
                 await dataMasterService.update(editingItem.id, {
-                    nama: formData.nama,
-                    nip: formData.nip,
-                    wilayah: formData.wilayah,
+                    nama: formData.nama.trim(),
+                    username: formData.username.trim(),
+                    nip: formData.nip.trim(),
+                    wilayah: formData.wilayah.trim(),
                     role: roleLower,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
                     jabatanId: roleLower === 'pamong' ? undefined : null,
-                    password: formData.password && !formData.password.includes('•') ? formData.password : undefined,
+                    password: trimmedPassword || undefined,
                 }, editingItem);
-                showToast('Data Aparatur Diperbarui', `Data ${formData.nama} berhasil diperbarui.`);
+                showToast('Data Aparatur Diperbarui', `Data ${formData.nama.trim()} berhasil diperbarui.`);
             } else {
                 await dataMasterService.create({
-                    nama: formData.nama,
-                    nip: formData.nip,
-                    username: formData.username,
-                    password: formData.password || 'pamong123',
+                    nama: formData.nama.trim(),
+                    nip: formData.nip.trim(),
+                    username: formData.username.trim(),
+                    password: trimmedPassword,
                     role: roleLower,
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
                     jabatanId: roleLower === 'pamong' ? undefined : null,
-                    wilayah: formData.wilayah,
+                    wilayah: formData.wilayah.trim(),
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                 });
-                showToast('Data Aparatur Ditambahkan', `Akun aparatur ${formData.nama} berhasil ditambahkan.`);
+                showToast('Data Aparatur Ditambahkan', `Akun aparatur ${formData.nama.trim()} berhasil ditambahkan.`);
             }
             await loadData();
         } catch (err) {
@@ -570,14 +580,16 @@ function DataMasterAdmin() {
                                                 />
                                             </div>
                                             <div className="admin-form-group">
-                                                <label className="admin-form-label">Password *</label>
+                                                <label className="admin-form-label">
+                                                    {editingItem ? 'Password Baru (Opsional)' : 'Password *'}
+                                                </label>
                                                 <input 
-                                                    type="text" 
+                                                    type="password" 
                                                     className="admin-form-input"
-                                                    placeholder="Contoh: password123"
+                                                    placeholder={editingItem ? 'Kosongkan jika tidak diubah' : 'Minimal 6 karakter'}
                                                     value={formData.password}
                                                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                                    required
+                                                    required={!editingItem}
                                                 />
                                             </div>
                                         </div>
