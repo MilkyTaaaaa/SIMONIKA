@@ -16,14 +16,21 @@ class PengaturanSistemController extends Controller
             'jam_masuk_jumat' => '07:30',
             'jam_pulang_jumat' => '15:30',
             'toleransi_terlambat_menit' => 15,
-            'radius_meter' => 5000,
-            'latitude_kantor' => -7.800000,
-            'longitude_kantor' => 110.200000,
+            'radius_meter' => 100,
+            'latitude_kantor' => -7.8685125,
+            'longitude_kantor' => 110.0612656,
             'min_feedback_lurah_per_bulan' => 5,
+            'bobot_presensi' => 30,
+            'bobot_kinerja' => 70,
+            'tukin_tiers' => PengaturanSistem::defaultTukinTiers(),
             'batas_izin_sakit_per_bulan' => 5,
             'deadline_laporan_malam' => '07:30',
             'max_ukuran_file_mb' => 5,
         ]);
+
+        if (empty($pengaturan->tukin_tiers)) {
+            $pengaturan->tukin_tiers = PengaturanSistem::defaultTukinTiers();
+        }
 
         return response()->json($pengaturan);
     }
@@ -40,6 +47,13 @@ class PengaturanSistemController extends Controller
             'latitude_kantor' => 'sometimes|numeric|between:-90,90',
             'longitude_kantor' => 'sometimes|numeric|between:-180,180',
             'min_feedback_lurah_per_bulan' => 'sometimes|integer|min:1|max:100',
+            'bobot_presensi' => 'sometimes|integer|min:0|max:100',
+            'bobot_kinerja' => 'sometimes|integer|min:0|max:100',
+            'tukin_tiers' => 'sometimes|array|min:1',
+            'tukin_tiers.*.min' => 'required|numeric|min:0|max:100',
+            'tukin_tiers.*.max' => 'required|numeric|min:0|max:100',
+            'tukin_tiers.*.persen' => 'required|integer|min:0|max:100',
+            'tukin_tiers.*.kategori' => 'required|string|max:100',
             'batas_izin_sakit_per_bulan' => 'sometimes|integer|min:0|max:31',
             'deadline_laporan_malam' => 'sometimes|date_format:H:i',
             'max_ukuran_file_mb' => 'sometimes|integer|min:1|max:20',
@@ -63,7 +77,20 @@ class PengaturanSistemController extends Controller
             ], 422);
         }
 
+        $bobotPresensi = $validated['bobot_presensi'] ?? $pengaturan->bobot_presensi ?? 30;
+        $bobotKinerja = $validated['bobot_kinerja'] ?? $pengaturan->bobot_kinerja ?? 70;
+        if (($bobotPresensi + $bobotKinerja) !== 100) {
+            return response()->json([
+                'message' => 'Total bobot_presensi dan bobot_kinerja harus berjumlah 100',
+            ], 422);
+        }
+
         $pengaturan->update($validated);
+        $pengaturan->refresh();
+
+        if (empty($pengaturan->tukin_tiers)) {
+            $pengaturan->tukin_tiers = PengaturanSistem::defaultTukinTiers();
+        }
 
         return response()->json([
             'message' => 'Pengaturan berhasil diperbarui',

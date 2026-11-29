@@ -41,10 +41,12 @@ class UserController extends Controller
             'username' => 'required|string|max:100|unique:users,username',
             'password' => 'required|string|min:6',
             'name' => 'required|string|max:255',
+            'nip' => 'nullable|string|max:50',
             'role' => 'required|in:pamong,lurah,admin',
             'jabatan_id' => 'required_if:role,pamong|nullable|exists:jabatan,id',
             'padukuhan' => 'nullable|string|max:100',
             'pagu_tukin' => 'nullable|integer|min:0',
+            'target_kegiatan' => 'nullable|integer|min:0',
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
@@ -61,10 +63,12 @@ class UserController extends Controller
         $validated = $request->validate([
             'username' => "sometimes|required|string|max:100|unique:users,username,{$user->id}",
             'name' => 'sometimes|required|string|max:255',
+            'nip' => 'nullable|string|max:50',
             'role' => 'sometimes|required|in:pamong,lurah,admin',
             'jabatan_id' => 'nullable|exists:jabatan,id',
             'padukuhan' => 'nullable|string|max:100',
             'pagu_tukin' => 'nullable|integer|min:0',
+            'target_kegiatan' => 'nullable|integer|min:0',
             'password' => 'sometimes|required|string|min:6',
         ]);
 

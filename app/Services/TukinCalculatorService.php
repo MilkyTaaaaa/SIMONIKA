@@ -12,22 +12,21 @@ use Carbon\Carbon;
 
 class TukinCalculatorService
 {
-    public static function konversiTierTukin(float $skorAkhir): int
+    public static function konversiTierTukin(float $skorAkhir, ?array $tiers = null): int
     {
-        if ($skorAkhir >= 90.0) {
-            return 100;
-        }
-        if ($skorAkhir > 80.0) {
-            return 90;
-        }
-        if ($skorAkhir > 70.0) {
-            return 80;
-        }
-        if ($skorAkhir > 60.0) {
-            return 40;
+        $list = !empty($tiers) ? $tiers : PengaturanSistem::defaultTukinTiers();
+
+        // Urutkan dari batas min tertinggi ke terendah agar desimal seperti 89.5 tetap cocok di tier >= 81
+        usort($list, fn ($a, $b) => ((float) ($b['min'] ?? 0)) <=> ((float) ($a['min'] ?? 0)));
+
+        foreach ($list as $tier) {
+            if ($skorAkhir >= (float) ($tier['min'] ?? 0)) {
+                return (int) ($tier['persen'] ?? 0);
+            }
         }
 
-        return 10;
+        $terendah = end($list);
+        return (int) ($terendah['persen'] ?? 10);
     }
 
     public static function hitungBulanan(string $bulan): array
@@ -35,7 +34,6 @@ class TukinCalculatorService
         $awal = Carbon::parse($bulan . '-01')->startOfMonth();
         $akhir = $awal->copy()->endOfMonth();
 
-        // Hitung hari kerja efektif Senin-Jumat
         $hariKerja = 0;
         for ($d = $awal->copy(); $d->lte($akhir); $d->addDay()) {
             if ($d->isWeekday()) {
@@ -46,8 +44,12 @@ class TukinCalculatorService
         $pengaturan = PengaturanSistem::first();
         $batasIzin = $pengaturan ? (int) $pengaturan->batas_izin_sakit_per_bulan : 5;
         $minFeedbackLurah = $pengaturan ? (int) $pengaturan->min_feedback_lurah_per_bulan : 5;
+        $bobotPresensi = ($pengaturan?->bobot_presensi ?? 30) / 100;
+        $bobotKinerja = ($pengaturan?->bobot_kinerja ?? 70) / 100;
+        $tukinTiers = !empty($pengaturan?->tukin_tiers)
+            ? $pengaturan->tukin_tiers
+            : PengaturanSistem::defaultTukinTiers();
 
-        // Ambil seluruh pegawai (pamong & lurah)
         $pegawai = User::with('jabatan')
             ->whereIn('role', ['pamong', 'lurah'])
             ->orderByRaw("FIELD(role, 'lurah', 'pamong')")
@@ -61,8 +63,11 @@ class TukinCalculatorService
             ->get()
             ->groupBy('user_id');
 
+        // Hanya hitung laporan terkirim yang tidak ditolak Lurah
         $laporanCount = LaporanHarian::whereBetween('date', [$awal->toDateString(), $akhir->toDateString()])
             ->whereIn('user_id', $pegawaiIds)
+            ->where('status', 'terkirim')
+            ->where('verifikasi', '!=', 'ditolak')
             ->selectRaw('user_id, count(*) as total')
             ->groupBy('user_id')
             ->pluck('total', 'user_id');
@@ -70,7 +75,7 @@ class TukinCalculatorService
         $totalFeedbackBulan = Feedback::where('bulan', $bulan)->count();
         $sudahIntervensi = LaporanIntervensi::where('bulan', $bulan)->exists();
 
-        // 1. Hitung Pamong terlebih dahulu untuk mendapatkan rata-rata kinerja seluruh pamong
+        // 1. Hitung Pamong
         $hasilPamong = [];
         foreach ($pegawai->where('role', 'pamong') as $u) {
             $records = $presensiBulan->get($u->id, collect());
@@ -83,20 +88,21 @@ class TukinCalculatorService
                 ? round(($hariEfektif / $hariKerja) * 100, 2)
                 : 0.0;
 
-            $targetKegiatan = (int) ($u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
+            $targetKegiatan = (int) ($u->target_kegiatan ?? $u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
             $realisasiKegiatan = (int) ($laporanCount->get($u->id, 0));
             $persenKinerja = $targetKegiatan > 0
                 ? min(100.0, round(($realisasiKegiatan / $targetKegiatan) * 100, 2))
                 : 0.0;
 
-            $skorAkhir = round(($persenPresensi * 0.30) + ($persenKinerja * 0.70), 2);
-            $persenTukin = self::konversiTierTukin($skorAkhir);
+            $skorAkhir = round(($persenPresensi * $bobotPresensi) + ($persenKinerja * $bobotKinerja), 2);
+            $persenTukin = self::konversiTierTukin($skorAkhir, $tukinTiers);
             $pagu = (int) ($u->pagu_tukin ?? 0);
             $nominal = (int) round($pagu * ($persenTukin / 100));
 
             $hasilPamong[] = [
                 'user_id' => $u->id,
                 'nama' => $u->name,
+                'nip' => $u->nip,
                 'role' => 'pamong',
                 'jabatan' => $u->jabatan?->nama_lokal,
                 'padukuhan' => $u->padukuhan,
@@ -121,7 +127,10 @@ class TukinCalculatorService
             ? round(collect($hasilPamong)->avg('persentase_kinerja'), 2)
             : 0.0;
 
-        // 2. Hitung Lurah: 30% Presensi Lurah + 65% Rata-rata Kinerja Pamong + 5% Feedback Lurah
+        // 2. Hitung Lurah (bobot_presensi + (bobot_kinerja - 5%) kinerja pamong + 5% feedback Lurah)
+        $bobotFeedbackLurah = min(0.05, $bobotKinerja);
+        $bobotKinerjaLurah = max(0.0, $bobotKinerja - $bobotFeedbackLurah);
+
         $hasilLurah = [];
         foreach ($pegawai->where('role', 'lurah') as $u) {
             $records = $presensiBulan->get($u->id, collect());
@@ -139,19 +148,20 @@ class TukinCalculatorService
                 : 100.0;
 
             $skorAkhir = round(
-                ($persenPresensi * 0.30) +
-                ($rataRataKinerjaPamong * 0.65) +
-                ($persenFeedback * 0.05),
+                ($persenPresensi * $bobotPresensi) +
+                ($rataRataKinerjaPamong * $bobotKinerjaLurah) +
+                ($persenFeedback * $bobotFeedbackLurah),
                 2
             );
 
-            $persenTukin = self::konversiTierTukin($skorAkhir);
+            $persenTukin = self::konversiTierTukin($skorAkhir, $tukinTiers);
             $pagu = (int) ($u->pagu_tukin ?? 0);
             $nominal = (int) round($pagu * ($persenTukin / 100));
 
             $hasilLurah[] = [
                 'user_id' => $u->id,
                 'nama' => $u->name,
+                'nip' => $u->nip,
                 'role' => 'lurah',
                 'jabatan' => 'Lurah',
                 'padukuhan' => null,
@@ -159,7 +169,7 @@ class TukinCalculatorService
                 'jumlah_hadir' => $hadir,
                 'jumlah_izin_diakui' => $izinDiakui,
                 'persentase_presensi' => $persenPresensi,
-                'target_kegiatan' => null,
+                'target_kegiatan' => $u->target_kegiatan,
                 'realisasi_kegiatan' => (int) ($laporanCount->get($u->id, 0)),
                 'persentase_kinerja' => $rataRataKinerjaPamong,
                 'jumlah_feedback_lurah' => $totalFeedbackBulan,

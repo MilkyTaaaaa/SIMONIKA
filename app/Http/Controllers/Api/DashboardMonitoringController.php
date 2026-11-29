@@ -36,6 +36,10 @@ class DashboardMonitoringController extends Controller
         $pengaturan = PengaturanSistem::first();
         $batasIzin = $pengaturan ? $pengaturan->batas_izin_sakit_per_bulan : 5;
 
+        // <--- 1. LETAKKAN DI SINI (tepat di bawah $batasIzin)
+        $bobotPresensi = ($pengaturan?->bobot_presensi ?? 30) / 100;
+        $bobotKinerja = ($pengaturan?->bobot_kinerja ?? 70) / 100;
+
         $pamongs = User::with('jabatan')
             ->where('role', 'pamong')
             ->orderBy('name')
@@ -48,8 +52,11 @@ class DashboardMonitoringController extends Controller
             ->get()
             ->groupBy('user_id');
 
+        // <--- Filter hanya laporan terkirim & tidak ditolak
         $laporanCount = LaporanHarian::whereBetween('date', [$awal->toDateString(), $akhir->toDateString()])
             ->whereIn('user_id', $pamongIds)
+            ->where('status', 'terkirim')
+            ->where('verifikasi', '!=', 'ditolak')
             ->selectRaw('user_id, count(*) as total')
             ->groupBy('user_id')
             ->pluck('total', 'user_id');
@@ -64,8 +71,16 @@ class DashboardMonitoringController extends Controller
             ->groupBy('pamong_id')
             ->pluck('total', 'pamong_id');
 
+        // <--- 2. MASUKKAN $bobotPresensi & $bobotKinerja KE DALAM use (...)
         $rekapPamong = $pamongs->map(function ($u) use (
-            $presensiBulan, $laporanCount, $rencanaBulan, $feedbackCountPerPamong, $hariKerja, $batasIzin
+            $presensiBulan,
+            $laporanCount,
+            $rencanaBulan,
+            $feedbackCountPerPamong,
+            $hariKerja,
+            $batasIzin,
+            $bobotPresensi,
+            $bobotKinerja
         ) {
             $records = $presensiBulan->get($u->id, collect());
             $hadir = $records->whereIn('type', ['datang', 'tugas_luar'])->count();
@@ -76,18 +91,19 @@ class DashboardMonitoringController extends Controller
             $hariEfektif = min($hariKerja, $hadir + $izinDiakui);
             $persenPresensi = $hariKerja > 0 ? (int) round(($hariEfektif / $hariKerja) * 100) : 0;
 
-            $targetKinerja = (int) ($u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
+            $targetKinerja = (int) ($u->target_kegiatan ?? $u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
             $realisasiKinerja = (int) ($laporanCount->get($u->id, 0));
             $persenKinerja = $targetKinerja > 0
                 ? (int) min(100, round(($realisasiKinerja / $targetKinerja) * 100))
                 : 0;
 
-            // Estimasi skor sementara (30% presensi + 70% kinerja)
-            $skorSementara = (int) round(($persenPresensi * 0.30) + ($persenKinerja * 0.70));
+            // <--- 3. GANTI 0.30 DAN 0.70 DENGAN VARIABEL DINAMIS
+            $skorSementara = (int) round(($persenPresensi * $bobotPresensi) + ($persenKinerja * $bobotKinerja));
 
             return [
                 'user_id' => $u->id,
                 'nama' => $u->name,
+                'nip' => $u->nip,
                 'jabatan' => $u->jabatan?->nama_lokal,
                 'padukuhan' => $u->padukuhan,
                 'sudah_isi_rencana' => $rencanaBulan->has($u->id),

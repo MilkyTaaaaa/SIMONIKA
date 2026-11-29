@@ -45,6 +45,7 @@ Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
 Route::middleware(['auth:sanctum', 'role:lurah'])->group(function () {
     Route::post('/feedback', [FeedbackController::class, 'store']);
     Route::post('/laporan-intervensi', [LaporanIntervensiController::class, 'store']);
+    Route::patch('/laporan-harian/{laporanHarian}/verifikasi', [LaporanHarianController::class, 'verifikasi']);
 });
 
 // Lurah & Admin (DP-08 Dashboard Monitoring & Lihat Intervensi)
@@ -68,6 +69,8 @@ Route::middleware(['auth:sanctum', 'role:pamong,lurah'])->group(function () {
     Route::put('/rencana-bulanan', [RencanaBulananController::class, 'update']);
     Route::post('/laporan-harian', [LaporanHarianController::class, 'store']);
     Route::put('/laporan-harian/{laporanHarian}', [LaporanHarianController::class, 'update']);
+
+    Route::post('/laporan-harian/{laporanHarian}/kirim', [LaporanHarianController::class, 'kirim']);
 });
 
 
