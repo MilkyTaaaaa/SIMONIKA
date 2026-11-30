@@ -185,11 +185,14 @@ export const presensiService = {
 
   async getIzinQuota(userId) {
     const uid = await ensureUserId(userId);
-    const res = await request(E.rekap, { params: { bulan: todayIso().slice(0, 7), ...(uid ? { user_id: uid } : {}) } });
+    const [res, peng] = await Promise.all([
+      request(E.rekap, { params: { bulan: todayIso().slice(0, 7), ...(uid ? { user_id: uid } : {}) } }),
+      request(ENDPOINTS.pengaturan).catch(() => null),
+    ]);
     const rows = res?.data ?? [];
     const row = (uid ? rows.find((r) => Number(r.user_id) === uid) : rows[0]) || {};
     const terpakai = row.izin ?? 0;
-    const max = 5;
+    const max = Number(peng?.batas_izin_sakit_per_bulan ?? 5);
     return { maksimalPerBulan: max, terpakai, sisa: Math.max(0, max - terpakai) };
   },
 
@@ -215,22 +218,50 @@ export const presensiService = {
       method: 'POST',
       body: toForm({
         type: 'tugas_luar',
-        latitude: p.latitude ?? -7.8,
-        longitude: p.longitude ?? 110.2,
+        ...(p.latitude !== undefined && p.latitude !== null ? { latitude: p.latitude } : {}),
+        ...(p.longitude !== undefined && p.longitude !== null ? { longitude: p.longitude } : {}),
         bukti_type: p.metodeVerifikasi === 'live_selfie' ? 'selfie' : 'surat_tugas',
         bukti: p.dokumen || p.foto || p.lampiran,
         keterangan: `${p.instansi || p.lokasi || ''}${p.nomorSpt ? ` (SPT: ${p.nomorSpt})` : ''} — ${p.keterangan || ''}`.trim().slice(0, 255),
       }),
     }),
 
-  createIzin: (p) =>
-    request(E.izin, {
-      method: 'POST',
-      body: {
-        date: p.tanggalMulai || p.tanggal || todayIso(),
-        keterangan: `[${(p.jenis || 'izin').toUpperCase()}] ${p.alasan || p.keterangan || ''}`.trim(),
-      },
-    }),
+  async createIzin(p) {
+    const startIso = p.tanggalMulai || p.tanggal || todayIso();
+    const endIso = p.tanggalSelesai || startIso;
+    const keterangan = `[${(p.jenis || 'izin').toUpperCase()}] ${p.alasan || p.keterangan || ''}`.trim();
+
+    const start = new Date(`${startIso}T00:00:00`);
+    const end = new Date(`${endIso}T00:00:00`);
+    const dates = [];
+    if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end >= start) {
+      for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const day = d.getDay();
+        if (day !== 0 && day !== 6) {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          dates.push(`${y}-${m}-${dd}`);
+        }
+      }
+    }
+    if (dates.length === 0) dates.push(startIso);
+
+    let lastRes = null;
+    for (const date of dates) {
+      lastRes = await request(E.izin, {
+        method: 'POST',
+        body: { date, keterangan },
+      });
+    }
+    return {
+      ...(lastRes || {}),
+      daysSaved: dates.length,
+      message: dates.length > 1
+        ? `Pengajuan ${p.jenis || 'izin'} untuk ${dates.length} hari kerja berhasil disimpan.`
+        : (lastRes?.message || 'Pengajuan izin berhasil disimpan.'),
+    };
+  },
 
   async getMonitoringSummary(params = {}) {
     const tanggal = params.tanggal || todayIso();

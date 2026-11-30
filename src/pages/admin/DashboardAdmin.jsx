@@ -17,8 +17,9 @@ function DashboardAdmin() {
     const terlambat = stat.terlambat ?? 0;
     const izin = stat.izin ?? 0;
     const tugasLuar = stat.tugasLuar ?? 0;
-    const bobotPresensi = stat.bobotPresensi ?? 30;
-    const bobotKinerja = stat.bobotKinerja ?? 70;
+    const bobotPresensi = stat.bobotPresensi ?? null;
+    const bobotKinerja = stat.bobotKinerja ?? null;
+    const pengaturanError = data?.pengaturanError || null;
     const totalTarget = stat.totalTarget ?? 0;
     const totalRealisasi = stat.totalRealisasi ?? 0;
     const capaianPersen = stat.capaianPersen ?? 0;
@@ -49,10 +50,21 @@ function DashboardAdmin() {
                             <div className="admin-mini-stat-card">
                                 <div>
                                     <p className="admin-mini-stat-label">Formula Bobot Tukin</p>
-                                    <h2 className="admin-mini-stat-value">{bobotPresensi}% + {bobotKinerja}%</h2>
-                                    <p style={{ fontSize: '11px', color: '#64748b', margin: '4px 0 0 0' }}>
-                                        {bobotPresensi}% Presensi + {bobotKinerja}% Realisasi Kinerja
-                                    </p>
+                                    {bobotPresensi !== null && bobotKinerja !== null ? (
+                                        <>
+                                            <h2 className="admin-mini-stat-value">{bobotPresensi}% + {bobotKinerja}%</h2>
+                                            <p style={{ fontSize: '11px', color: '#64748b', margin: '4px 0 0 0' }}>
+                                                {bobotPresensi}% Presensi + {bobotKinerja}% Realisasi Kinerja
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <h2 className="admin-mini-stat-value" style={{ color: '#dc2626', fontSize: '18px' }}>Gagal memuat</h2>
+                                            <p style={{ fontSize: '11px', color: '#b91c1c', margin: '4px 0 0 0' }}>
+                                                {pengaturanError ? 'Konfigurasi bobot TUKIN tidak dapat diambil dari server.' : 'Konfigurasi belum tersedia.'}
+                                            </p>
+                                        </>
+                                    )}
                                 </div>
                                 <Link to="/tukinadmin" className="admin-mini-stat-link">
                                     <span>Atur Bobot</span>

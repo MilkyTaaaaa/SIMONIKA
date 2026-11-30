@@ -3,12 +3,16 @@ import DashboardLayoutAdmin from '../../components/DashboardLayoutAdmin';
 import { Eye } from 'lucide-react';
 import PresensiDetailModal from '../../components/presensi/PresensiDetailModal';
 import { presensiService } from '../../services/presensiService';
+import { dataMasterService } from '../../services/dataMasterService';
+import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
 function PresensiAdmin() {
     const [search, setSearch] = useState('');
     const [selectedJabatan, setSelectedJabatan] = useState('Pilih Semua Jabatan');
+    const [selectedTanggal, setSelectedTanggal] = useState(() => todayIso());
+    const [jabatanOptions, setJabatanOptions] = useState([]);
     const [selectedDetail, setSelectedDetail] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -21,18 +25,20 @@ function PresensiAdmin() {
         setLoading(true);
         setError(null);
         try {
-            const [sumRes, listRes] = await Promise.all([
-                presensiService.getMonitoringSummary(),
-                presensiService.getMonitoringList({ page: 1, perPage: 100 }),
+            const [sumRes, listRes, jabRes] = await Promise.all([
+                presensiService.getMonitoringSummary({ tanggal: selectedTanggal }),
+                presensiService.getMonitoringList({ tanggal: selectedTanggal, page: 1, perPage: 100 }),
+                dataMasterService.getJabatan().catch(() => []),
             ]);
             setSummary(sumRes);
             setItems(listRes?.items ?? []);
+            setJabatanOptions(jabRes ?? []);
         } catch (err) {
             setError(err);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [selectedTanggal]);
 
     useEffect(() => {
         loadData();
@@ -117,11 +123,27 @@ function PresensiAdmin() {
                                         onChange={(e) => { setSelectedJabatan(e.target.value); setCurrentPage(1); }}
                                     >
                                         <option value="Pilih Semua Jabatan">Pilih Semua Jabatan</option>
-                                        <option value="Kepala Desa">Kepala Desa / Carik</option>
-                                        <option value="Kepala Seksi">Kepala Seksi</option>
-                                        <option value="Kepala Urusan">Kepala Urusan</option>
-                                        <option value="Dukuh">Dukuh</option>
+                                        {jabatanOptions.map((j) => {
+                                            const label = j.nama_lokal || j.jabatan;
+                                            return (
+                                                <option key={j.id} value={label}>{label}</option>
+                                            );
+                                        })}
                                     </select>
+                                </div>
+
+                                <div style={{ width: '180px', maxWidth: '100%' }}>
+                                    <input
+                                        type="date"
+                                        className="admin-form-input"
+                                        value={selectedTanggal}
+                                        onChange={(e) => {
+                                            if (e.target.value) {
+                                                setSelectedTanggal(e.target.value);
+                                                setCurrentPage(1);
+                                            }
+                                        }}
+                                    />
                                 </div>
                             </div>
 

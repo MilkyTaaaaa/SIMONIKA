@@ -14,7 +14,9 @@ import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States
 
 function KinerjaPamong() {
     const { user } = useAuth() || {};
-    const currentYear = String(new Date().getFullYear());
+    const nowIso = new Date().toISOString().slice(0, 7);
+    const currentYear = nowIso.slice(0, 4);
+    const [bulan, setBulan] = useState(nowIso);
     const [tahun, setTahun] = useState(currentYear);
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -28,14 +30,14 @@ function KinerjaPamong() {
         setLoading(true);
         setError(null);
         try {
-            const res = await kinerjaService.getSaya({ tahun });
+            const res = await kinerjaService.getSaya({ bulan, tahun });
             setData(res);
         } catch (err) {
             setError(err);
         } finally {
             setLoading(false);
         }
-    }, [tahun]);
+    }, [bulan, tahun]);
 
     useEffect(() => {
         loadData();
@@ -66,19 +68,39 @@ function KinerjaPamong() {
     const target = r?.target ?? 0;
     const sisaTarget = Math.max(0, target - realisasi);
     const kinerjaPct = r?.kinerjaPersen ?? 0;
-    const bobotPresensi = r?.bobotPresensi ?? 30;
-    const bobotKinerja = r?.bobotKinerja ?? 70;
-    const kontribusiPresensi = r?.kontribusiPresensi ?? 0;
-    const kontribusiKinerja = r?.kontribusiKinerja ?? 0;
-    const skorAkhir = r?.skor ?? 0;
+    const bobotPresensi = r?.bobotPresensi ?? null;
+    const bobotKinerja = r?.bobotKinerja ?? null;
+    const kontribusiPresensi = r?.kontribusiPresensi ?? null;
+    const kontribusiKinerja = r?.kontribusiKinerja ?? null;
+    const skorAkhir = r?.skor ?? null;
+    const paguTukin = r?.paguTukin ?? null;
+    const nominalTukin = r?.nominalTukin ?? null;
+    const formatRp = (val) => (val !== null && val !== undefined ? `Rp ${Number(val).toLocaleString('id-ID')}` : '—');
 
     return (
         <DashboardLayout>
             <div className="kinerja-container">
                 {/* Header */}
-                <div className="kinerja-header-card">
-                    <h1 className="kinerja-title">Rekapitulasi Kinerja &amp; TUKIN Pamong</h1>
-                    <p className="kinerja-subtitle">Rekapitulasi kinerja dan TUKIN Anda berdasarkan integrasi presensi dan capaian target SOTK.</p>
+                <div className="kinerja-header-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                    <div>
+                        <h1 className="kinerja-title">Rekapitulasi Kinerja &amp; TUKIN Pamong</h1>
+                        <p className="kinerja-subtitle">Rekapitulasi kinerja dan TUKIN Anda berdasarkan integrasi presensi dan capaian target SOTK.</p>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <label htmlFor="kinerja-bulan-filter" style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Periode:</label>
+                        <input
+                            id="kinerja-bulan-filter"
+                            type="month"
+                            className="year-select-dropdown"
+                            value={bulan}
+                            onChange={(e) => {
+                                if (e.target.value) {
+                                    setBulan(e.target.value);
+                                    setTahun(e.target.value.slice(0, 4));
+                                }
+                            }}
+                        />
+                    </div>
                 </div>
 
                 {loading && <LoadingState label="Memuat data kinerja..." />}
@@ -187,14 +209,16 @@ function KinerjaPamong() {
                                 </div>
                                 <span className="badge-locked-system">
                                     <Lock size={13} />
-                                    <span>Perhitungan Terkunci Sistem (Read-only)</span>
+                                    <span>{r?.statusPenguncian || 'Estimasi (Belum Dikunci)'}</span>
                                 </span>
                             </div>
 
                             <div className="formula-banner">
                                 <div className="sigma-circle">Σ</div>
                                 <p className="formula-text">
-                                    Skor Akhir TUKIN = (Skor Presensi × {bobotPresensi}%) + (Skor Kinerja × {bobotKinerja}%)
+                                    {bobotPresensi !== null && bobotKinerja !== null
+                                        ? `Skor Akhir TUKIN = (Skor Presensi × ${bobotPresensi}%) + (Skor Kinerja × ${bobotKinerja}%)`
+                                        : 'Skor Akhir TUKIN dihitung otomatis oleh sistem sesuai konfigurasi bobot Admin'}
                                 </p>
                             </div>
 
@@ -208,11 +232,11 @@ function KinerjaPamong() {
                                     <div>
                                         <div className="tukin-calc-meta-row">
                                             <span>Bobot:</span>
-                                            <span style={{ fontWeight: 600 }}>{bobotPresensi}%</span>
+                                            <span style={{ fontWeight: 600 }}>{bobotPresensi !== null ? `${bobotPresensi}%` : 'Sesuai Admin'}</span>
                                         </div>
                                         <div className="tukin-calc-meta-row" style={{ borderTop: 'none', paddingTop: '4px' }}>
                                             <span>Kontribusi nilai:</span>
-                                            <span style={{ fontWeight: 600 }}>{kontribusiPresensi}%</span>
+                                            <span style={{ fontWeight: 600 }}>{kontribusiPresensi !== null ? `${kontribusiPresensi}%` : '—'}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -226,11 +250,11 @@ function KinerjaPamong() {
                                     <div>
                                         <div className="tukin-calc-meta-row">
                                             <span>Bobot:</span>
-                                            <span style={{ fontWeight: 600 }}>{bobotKinerja}%</span>
+                                            <span style={{ fontWeight: 600 }}>{bobotKinerja !== null ? `${bobotKinerja}%` : 'Sesuai Admin'}</span>
                                         </div>
                                         <div className="tukin-calc-meta-row" style={{ borderTop: 'none', paddingTop: '4px' }}>
                                             <span>Kontribusi nilai:</span>
-                                            <span style={{ fontWeight: 600 }}>{kontribusiKinerja}%</span>
+                                            <span style={{ fontWeight: 600 }}>{kontribusiKinerja !== null ? `${kontribusiKinerja}%` : '—'}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -239,10 +263,13 @@ function KinerjaPamong() {
                                     <div>
                                         <p className="tukin-calc-title">HASIL AKUMULASI</p>
                                         <p className="tukin-calc-desc" style={{ marginTop: '4px' }}>Skor Akhir TUKIN:</p>
-                                        <h4 className="tukin-calc-value large-result">{skorAkhir}%</h4>
+                                        <h4 className="tukin-calc-value large-result">{skorAkhir !== null ? `${skorAkhir}%` : '—'}</h4>
                                     </div>
                                     <div>
-                                        <p className="tukin-calc-formula-note">Formula resmi: {kontribusiPresensi}% + {kontribusiKinerja}%</p>
+                                        <p className="tukin-calc-formula-note">
+                                            Pagu: {formatRp(paguTukin)} • Estimasi Cair: <strong>{formatRp(nominalTukin)}</strong>
+                                            {r?.tukinPersen !== null && r?.tukinPersen !== undefined ? ` (${r.tukinPersen}%)` : ''}
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -258,7 +285,11 @@ function KinerjaPamong() {
                                 <select
                                     className="year-select-dropdown"
                                     value={tahun}
-                                    onChange={(e) => setTahun(e.target.value)}
+                                    onChange={(e) => {
+                                        const nextYear = e.target.value;
+                                        setTahun(nextYear);
+                                        setBulan(`${nextYear}-${bulan.slice(5, 7)}`);
+                                    }}
                                 >
                                     <option value={currentYear}>Tahun {currentYear}</option>
                                     <option value={String(Number(currentYear) - 1)}>Tahun {Number(currentYear) - 1}</option>
@@ -355,12 +386,12 @@ function KinerjaPamong() {
                                     <h4 className="modal-section-title">DETAIL TUKIN</h4>
                                     <div className="modal-tukin-box">
                                         <div className="modal-tukin-row">
-                                            <span>Presensi : <strong>{selectedModalItem.detail?.presensiPersen ?? 0}%</strong> (Bobot {selectedModalItem.detail?.bobotPresensi ?? 30}%)</span>
-                                            <span>Kontribusi : <strong>{selectedModalItem.detail?.kontribusiPresensi ?? 0}%</strong></span>
+                                            <span>Presensi : <strong>{selectedModalItem.detail?.presensiPersen ?? 0}%</strong> (Bobot {selectedModalItem.detail?.bobotPresensi !== null && selectedModalItem.detail?.bobotPresensi !== undefined ? `${selectedModalItem.detail.bobotPresensi}%` : 'Admin'})</span>
+                                            <span>Kontribusi : <strong>{selectedModalItem.detail?.kontribusiPresensi !== null && selectedModalItem.detail?.kontribusiPresensi !== undefined ? `${selectedModalItem.detail.kontribusiPresensi}%` : '—'}</strong></span>
                                         </div>
                                         <div className="modal-tukin-row">
-                                            <span>Kinerja : <strong>{selectedModalItem.detail?.kinerjaPersen ?? 0}%</strong> (Bobot {selectedModalItem.detail?.bobotKinerja ?? 70}%)</span>
-                                            <span>Kontribusi : <strong>{selectedModalItem.detail?.kontribusiKinerja ?? 0}%</strong></span>
+                                            <span>Kinerja : <strong>{selectedModalItem.detail?.kinerjaPersen ?? 0}%</strong> (Bobot {selectedModalItem.detail?.bobotKinerja !== null && selectedModalItem.detail?.bobotKinerja !== undefined ? `${selectedModalItem.detail.bobotKinerja}%` : 'Admin'})</span>
+                                            <span>Kontribusi : <strong>{selectedModalItem.detail?.kontribusiKinerja !== null && selectedModalItem.detail?.kontribusiKinerja !== undefined ? `${selectedModalItem.detail.kontribusiKinerja}%` : '—'}</strong></span>
                                         </div>
                                         <hr className="modal-tukin-divider" />
                                         <div className="modal-tukin-total-row">

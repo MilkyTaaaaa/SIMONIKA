@@ -1,6 +1,8 @@
 import { ENDPOINTS } from '../config/api.js';
 import { request } from './apiClient.js';
 import { presensiService } from './presensiService.js';
+import { feedbackService } from './feedbackService.js';
+import { kinerjaService } from './kinerjaService.js';
 import { todayIso } from '../utils/format.js';
 
 export const dashboardService = {
@@ -13,8 +15,16 @@ export const dashboardService = {
         request(ENDPOINTS.master.users),
         request(ENDPOINTS.presensi.list, { params: { date_from: today, date_to: today, per_page: 100 } }),
         request(ENDPOINTS.monitoring, { params: { bulan } }).catch(() => null),
-        request(ENDPOINTS.pengaturan).catch(() => null),
+        request(ENDPOINTS.pengaturan).catch((err) => ({ __error: err })),
       ]);
+
+      const pengaturanFailed = Boolean(pengRes?.__error || !pengRes);
+      const bobotPresensi = !pengaturanFailed && pengRes.bobot_presensi !== undefined && pengRes.bobot_presensi !== null
+        ? Number(pengRes.bobot_presensi)
+        : null;
+      const bobotKinerja = !pengaturanFailed && pengRes.bobot_kinerja !== undefined && pengRes.bobot_kinerja !== null
+        ? Number(pengRes.bobot_kinerja)
+        : null;
 
       const aparatur = (usersRes?.data ?? []).filter((u) => u.role === 'pamong' || u.role === 'lurah');
       const todayRows = todayRes?.data ?? [];
@@ -30,7 +40,8 @@ export const dashboardService = {
 
       return {
         role: 'admin',
-        pengaturan: pengRes,
+        pengaturan: pengaturanFailed ? null : pengRes,
+        pengaturanError: pengaturanFailed ? (pengRes?.__error || new Error('Gagal memuat konfigurasi bobot TUKIN')) : null,
         statistik: {
           totalAparatur: aparatur.length,
           hadirHariIni: tepatWaktu + terlambat + tugasLuar,
@@ -42,22 +53,30 @@ export const dashboardService = {
           totalRealisasi,
           capaianPersen,
           periodeLabel: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date()),
-          bobotPresensi: 30,
-          bobotKinerja: 70,
+          bobotPresensi,
+          bobotKinerja,
         },
       };
     }
 
     if (role === 'lurah') {
-      const [hariIniRes, monRes, tukinRes, fbRes] = await Promise.all([
+      const [hariIniRes, todayPresensiRes, monRes, tukinRes, fbRes, meRes, pengRes] = await Promise.all([
         request(ENDPOINTS.presensi.hariIni),
+        request(ENDPOINTS.presensi.list, { params: { date_from: today, date_to: today, per_page: 100 } }).catch(() => ({ data: [] })),
         request(ENDPOINTS.monitoring, { params: { bulan } }),
         request(ENDPOINTS.tukin.preview, { params: { bulan } }).catch(() => null),
         request(ENDPOINTS.feedback, { params: { bulan } }).catch(() => ({ jumlah_bulan_ini: 0, data: [] })),
+        request(ENDPOINTS.auth.me).catch(() => null),
+        request(ENDPOINTS.pengaturan).catch(() => null),
       ]);
 
       const hariIniRows = hariIniRes?.data ?? [];
-      const hadir = hariIniRows.filter((r) => r.status === 'Hadir di Kantor').length;
+      const todayRows = todayPresensiRes?.data ?? [];
+      const terlambat = todayRows.filter((r) => r.type === 'datang' && Boolean(r.is_terlambat)).length;
+      const hadirTotal = hariIniRows.filter((r) => r.status === 'Hadir di Kantor').length;
+      const hadir = todayRows.length > 0
+        ? todayRows.filter((r) => r.type === 'datang' && !r.is_terlambat).length
+        : Math.max(0, hadirTotal - terlambat);
       const tugasLuar = hariIniRows.filter((r) => r.status === 'Tugas Luar').length;
       const izin = hariIniRows.filter((r) => r.status === 'Izin').length;
 
@@ -67,16 +86,20 @@ export const dashboardService = {
       const rataRataCapaian = monRes?.ringkasan?.rata_rata_kinerja ?? 0;
 
       const lurahRow = (tukinRes?.data ?? []).find((r) => r.role === 'lurah');
-      const feedbackMin = tukinRes?.target_minimal_feedback_lurah ?? 5;
-      const feedbackJumlah = fbRes?.jumlah_bulan_ini ?? (fbRes?.data ?? []).length;
-      const feedbackPersen = lurahRow?.persentase_feedback_lurah ?? (feedbackMin > 0 ? Math.min(100, Math.round((feedbackJumlah / feedbackMin) * 100)) : 0);
+      const feedbackProgress = await feedbackService.getLurahFeedbackProgress({
+        bulan,
+        meRes,
+        tukinRes,
+        fbRes,
+      });
 
       return {
         role: 'lurah',
+        pengaturan: pengRes,
         rekapHariIni: {
           totalAparatur: hariIniRows.length || (monRes?.ringkasan?.total_pamong ?? 0),
           hadir,
-          terlambat: 0,
+          terlambat,
           izin,
           tugasLuar,
         },
@@ -97,22 +120,21 @@ export const dashboardService = {
           skor: lurahRow?.skor_akhir ?? 0,
           presensiLurahPersen: lurahRow?.persentase_presensi ?? 0,
           rataRataKinerjaPamong: rataRataCapaian,
-          feedbackPersen,
+          feedbackPersen: feedbackProgress.persen,
         },
-        feedbackBulanIni: {
-          jumlah: feedbackJumlah,
-          persen: feedbackPersen,
-        },
+        feedbackBulanIni: feedbackProgress,
       };
     }
 
     // Pamong
-    const [todayState, summary, peerRes, lapRes, fbRes] = await Promise.all([
+    const [todayState, summary, peerRes, lapRes, fbRes, pengRes, kinerjaSaya] = await Promise.all([
       presensiService.getMyToday(),
       presensiService.getMySummary({ bulan }),
       presensiService.getPeerStatus().catch(() => ({ items: [] })),
       request(ENDPOINTS.laporanHarian.list, { params: { bulan, per_page: 5 } }).catch(() => ({ data: [] })),
       request(ENDPOINTS.feedback, { params: { bulan } }).catch(() => ({ data: [] })),
+      request(ENDPOINTS.pengaturan).catch(() => null),
+      kinerjaService.getSaya({ bulan }).catch(() => null),
     ]);
 
     const agendaList = (lapRes?.data ?? []).map((k) => {
@@ -152,6 +174,7 @@ export const dashboardService = {
 
     return {
       role: 'pamong',
+      pengaturan: pengRes,
       presensiHariIni: todayState.datang || todayState.tugasLuar || todayState.izin
         ? {
             jenis: todayState.datang ? 'hadir' : todayState.tugasLuar ? 'tugas_luar' : 'izin',
@@ -164,6 +187,10 @@ export const dashboardService = {
         totalHadir: summary.totalHadir,
         hariKerja: summary.totalHariKerja,
         izin: summary.izin,
+        target: kinerjaSaya?.ringkasan?.target ?? 0,
+        realisasi: kinerjaSaya?.ringkasan?.realisasi ?? 0,
+        capaianPersen: kinerjaSaya?.ringkasan?.kinerjaPersen ?? 0,
+        periodeLabel: kinerjaSaya?.ringkasan?.periodeLabel || summary.periodeLabel,
       },
       agendaList,
       rekanList,

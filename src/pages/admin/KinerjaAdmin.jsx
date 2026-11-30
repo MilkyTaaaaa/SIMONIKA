@@ -14,6 +14,7 @@ import {
 import { kinerjaService } from '../../services/kinerjaService';
 import { presensiService } from '../../services/presensiService';
 import { feedbackService } from '../../services/feedbackService';
+import { dataMasterService } from '../../services/dataMasterService';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
@@ -22,6 +23,7 @@ function KinerjaAdmin() {
     const [search, setSearch] = useState('');
     const [selectedJabatan, setSelectedJabatan] = useState('Semua Jabatan');
     const [selectedPeriode, setSelectedPeriode] = useState(currentMonth);
+    const [jabatanOptions, setJabatanOptions] = useState([]);
     const [selectedModalItem, setSelectedModalItem] = useState(null);
     const [selectedIntervensi, setSelectedIntervensi] = useState(null);
     const [modalKegiatan, setModalKegiatan] = useState([]);
@@ -40,16 +42,18 @@ function KinerjaAdmin() {
         setLoading(true);
         setError(null);
         try {
-            const [rekapRes, sumRes, intRes] = await Promise.all([
+            const [rekapRes, sumRes, intRes, jabRes] = await Promise.all([
                 kinerjaService.getRekap({ bulan: selectedPeriode }),
                 presensiService.getMonitoringSummary(),
-                feedbackService.listLaporanIntervensi().catch(() => ({ data: [] })),
+                feedbackService.listLaporanIntervensi({ bulan: selectedPeriode }).catch(() => ({ data: [] })),
+                dataMasterService.getJabatan().catch(() => []),
             ]);
             setRows(rekapRes?.data ?? []);
             setEvaluasiLurah(rekapRes?.evaluasiLurah || null);
             setIntervensiList(intRes?.data ?? []);
             setPeriodeLabel(rekapRes?.periodeLabel || selectedPeriode);
             setPresensiSummary(sumRes);
+            setJabatanOptions(jabRes ?? []);
         } catch (err) {
             setError(err);
         } finally {
@@ -207,10 +211,12 @@ function KinerjaAdmin() {
                                         onChange={(e) => { setSelectedJabatan(e.target.value); setCurrentPage(1); }}
                                     >
                                         <option value="Semua Jabatan">Semua Jabatan</option>
-                                        <option value="Kepala Desa">Kepala Desa / Carik</option>
-                                        <option value="Kepala Seksi">Kepala Seksi</option>
-                                        <option value="Kepala Urusan">Kepala Urusan</option>
-                                        <option value="Dukuh">Dukuh</option>
+                                        {jabatanOptions.map((j) => {
+                                            const label = j.nama_lokal || j.jabatan;
+                                            return (
+                                                <option key={j.id} value={label}>{label}</option>
+                                            );
+                                        })}
                                     </select>
                                 </div>
 

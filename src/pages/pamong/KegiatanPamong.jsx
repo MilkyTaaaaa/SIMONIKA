@@ -27,10 +27,14 @@ function KegiatanPamong() {
     const [viewMode, setViewMode] = useState('rekap'); // 'rekap' | 'form'
     const [activities, setActivities] = useState([]);
     const [ringkasan, setRingkasan] = useState(null);
+    const [rencanaBulanan, setRencanaBulanan] = useState('');
+    const [hasRencanaBulanan, setHasRencanaBulanan] = useState(false);
+    const [savingRencana, setSavingRencana] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
+    const currentBulan = new Date().toISOString().slice(0, 7);
 
     // Form fields state
     const [tipeEntri, setTipeEntri] = useState('Rencana Harian');
@@ -54,20 +58,45 @@ function KegiatanPamong() {
         setLoading(true);
         setError(null);
         try {
-            const [kegRes, kinRes] = await Promise.all([
-                kegiatanService.list({ scope: 'saya' }),
-                kinerjaService.getSaya().catch(() => null),
+            const [kegRes, kinRes, renRes] = await Promise.all([
+                kegiatanService.list({ scope: 'saya', bulan: currentBulan }),
+                kinerjaService.getSaya({ bulan: currentBulan }).catch(() => null),
+                kegiatanService.getRencanaBulanan({ bulan: currentBulan }).catch(() => null),
             ]);
             setActivities(kegRes?.data ?? []);
             if (kinRes?.ringkasan) {
                 setRingkasan(kinRes.ringkasan);
             }
+            const renText = renRes?.rencana_kegiatan || renRes?.data?.rencana_kegiatan || '';
+            setRencanaBulanan(renText);
+            setHasRencanaBulanan(Boolean(renText));
         } catch (err) {
             setError(err);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [currentBulan]);
+
+    const handleSaveRencanaBulanan = async (e) => {
+        e.preventDefault();
+        if (!rencanaBulanan.trim()) {
+            showToast('Validasi Gagal', 'Isi rencana kegiatan bulanan terlebih dahulu.', 'error');
+            return;
+        }
+        setSavingRencana(true);
+        try {
+            await kegiatanService.saveRencanaBulanan(
+                { bulan: currentBulan, rencana_kegiatan: rencanaBulanan.trim() },
+                hasRencanaBulanan
+            );
+            setHasRencanaBulanan(true);
+            showToast('Rencana Bulanan Tersimpan', 'Rencana kegiatan bulanan berhasil disimpan ke database.', 'success');
+        } catch (err) {
+            showToast('Gagal Menyimpan Rencana', errorMessage(err), 'error');
+        } finally {
+            setSavingRencana(false);
+        }
+    };
 
     useEffect(() => {
         loadData();
@@ -300,6 +329,41 @@ function KegiatanPamong() {
                                     <div className="kegiatan-note-box">
                                         <strong>Ketentuan SIMONIKA:</strong> Setiap laporan kegiatan yang dikirim langsung tercatat pada rekap beban kerja bulanan sesuai regulasi Kalurahan Hargomulyo.
                                     </div>
+                                </div>
+
+                                <div className="kegiatan-progress-card">
+                                    <div className="kegiatan-progress-top" style={{ marginBottom: '10px' }}>
+                                        <div>
+                                            <h3 className="kegiatan-progress-title" style={{ margin: '0 0 2px 0' }}>
+                                                Rencana Kegiatan Bulanan ({ringkasan?.periodeLabel || currentBulan})
+                                            </h3>
+                                            <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b' }}>
+                                                Rencana bulanan yang disimpan akan tampil pada detail laporan di Kinerja Lurah.
+                                            </p>
+                                        </div>
+                                        {hasRencanaBulanan && (
+                                            <span className="badge-status-selesai">Tersimpan</span>
+                                        )}
+                                    </div>
+                                    <form onSubmit={handleSaveRencanaBulanan} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                        <textarea
+                                            className="form-textarea-custom"
+                                            rows={3}
+                                            placeholder="Tuliskan pokok rencana kerja bulanan Anda untuk periode berjalan..."
+                                            value={rencanaBulanan}
+                                            onChange={(e) => setRencanaBulanan(e.target.value)}
+                                        />
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                            <button
+                                                type="submit"
+                                                className="btn-primary-teal"
+                                                disabled={savingRencana}
+                                            >
+                                                <CheckCircle2 size={15} />
+                                                <span>{savingRencana ? 'Menyimpan...' : (hasRencanaBulanan ? 'Perbarui Rencana Bulanan' : 'Simpan Rencana Bulanan')}</span>
+                                            </button>
+                                        </div>
+                                    </form>
                                 </div>
 
                                 <div className="kegiatan-table-card">

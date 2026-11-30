@@ -11,22 +11,82 @@ const monthLabelId = (ym) => {
 
 export const kinerjaService = {
   async getSaya(params = {}) {
-    const bulan = params.bulan || todayIso().slice(0, 7);
-    const [me, rekapRes, laporanRes, tukinRes] = await Promise.all([
+    const nowIso = todayIso();
+    const currentYear = nowIso.slice(0, 4);
+    const currentMonthNum = nowIso.slice(5, 7);
+    const tahun = String(params.tahun || (params.bulan ? params.bulan.slice(0, 4) : currentYear));
+    const bulan = params.bulan || (tahun === currentYear ? `${tahun}-${currentMonthNum}` : `${tahun}-12`);
+
+    const [me, rekapRes, laporanRes, tukinRes, pengRes] = await Promise.all([
       request(ENDPOINTS.auth.me),
       request(ENDPOINTS.presensi.rekap, { params: { bulan } }),
       request(ENDPOINTS.laporanHarian.list, { params: { bulan, per_page: 100 } }),
       request(ENDPOINTS.tukin.index, { params: { bulan } }).catch(() => null),
+      request(ENDPOINTS.pengaturan).catch(() => null),
     ]);
 
-    const pRow = (rekapRes?.data ?? [])[0] || {};
-    const target = Number(me?.jabatan?.beban_kerja_minimal_bulanan ?? 0);
-    const realisasi = (laporanRes?.data ?? []).length;
-    const presensiPersen = pRow.persentase_kehadiran ?? 0;
-    const kinerjaPersen = target > 0 ? Math.min(100, Math.round((realisasi / target) * 100)) : 0;
-    const kontribusiPresensi = Math.round(presensiPersen * 0.3 * 100) / 100;
-    const kontribusiKinerja = Math.round(kinerjaPersen * 0.7 * 100) / 100;
-    const skor = Math.round((kontribusiPresensi + kontribusiKinerja) * 100) / 100;
+    const tukinRows = Array.isArray(tukinRes?.data) ? tukinRes.data : [];
+    const myTukin = tukinRows.find((t) => Number(t.user_id) === Number(me?.id)) || tukinRows[0] || null;
+    const pRow = (rekapRes?.data ?? []).find((r) => Number(r.user_id) === Number(me?.id)) || (rekapRes?.data ?? [])[0] || {};
+
+    const validLaporan = (laporanRes?.data ?? []).filter(
+      (l) => l.status !== 'draft' && l.verifikasi !== 'ditolak'
+    );
+    const target = Number(
+      myTukin?.target_kegiatan
+      ?? me?.target_kegiatan
+      ?? me?.jabatan?.beban_kerja_minimal_bulanan
+      ?? 0
+    );
+    const realisasi = myTukin?.realisasi_kegiatan !== undefined && myTukin?.realisasi_kegiatan !== null
+      ? Number(myTukin.realisasi_kegiatan)
+      : validLaporan.length;
+    const presensiPersen = Number(myTukin?.persentase_presensi ?? pRow.persentase_kehadiran ?? 0);
+    const kinerjaPersen = myTukin?.persentase_kinerja !== undefined && myTukin?.persentase_kinerja !== null
+      ? Number(myTukin.persentase_kinerja)
+      : (target > 0 ? Math.min(100, Math.round((realisasi / target) * 100)) : 0);
+
+    // Resolve dynamic bobot: prefer pengaturan / tukinRes.konfigurasi; if unavailable (403), infer from backend skor_akhir when possible
+    let bobotPresensi = tukinRes?.konfigurasi?.bobot_presensi ?? pengRes?.bobot_presensi ?? null;
+    let bobotKinerja = tukinRes?.konfigurasi?.bobot_kinerja ?? pengRes?.bobot_kinerja ?? null;
+    if ((bobotPresensi === null || bobotKinerja === null) && myTukin?.skor_akhir !== undefined && myTukin?.skor_akhir !== null) {
+      const skorBe = Number(myTukin.skor_akhir);
+      if (presensiPersen === 0 && kinerjaPersen > 0) {
+        const inferredK = Math.round((skorBe / kinerjaPersen) * 100);
+        if (inferredK >= 0 && inferredK <= 100) {
+          bobotKinerja = inferredK;
+          bobotPresensi = 100 - inferredK;
+        }
+      } else if (kinerjaPersen === 0 && presensiPersen > 0) {
+        const inferredP = Math.round((skorBe / presensiPersen) * 100);
+        if (inferredP >= 0 && inferredP <= 100) {
+          bobotPresensi = inferredP;
+          bobotKinerja = 100 - inferredP;
+        }
+      } else if (presensiPersen !== kinerjaPersen) {
+        const inferredP = Math.round(((skorBe - kinerjaPersen) / (presensiPersen - kinerjaPersen)) * 100);
+        if (inferredP >= 0 && inferredP <= 100) {
+          bobotPresensi = inferredP;
+          bobotKinerja = 100 - inferredP;
+        }
+      }
+    }
+    const effectiveBobotPresensi = bobotPresensi !== null ? Number(bobotPresensi) : null;
+    const effectiveBobotKinerja = bobotKinerja !== null ? Number(bobotKinerja) : null;
+
+    const kontribusiPresensi = effectiveBobotPresensi !== null
+      ? Math.round(presensiPersen * (effectiveBobotPresensi / 100) * 100) / 100
+      : null;
+    const kontribusiKinerja = effectiveBobotKinerja !== null
+      ? Math.round(kinerjaPersen * (effectiveBobotKinerja / 100) * 100) / 100
+      : null;
+    const skor = myTukin?.skor_akhir !== undefined && myTukin?.skor_akhir !== null
+      ? Number(myTukin.skor_akhir)
+      : (kontribusiPresensi !== null && kontribusiKinerja !== null
+        ? Math.round((kontribusiPresensi + kontribusiKinerja) * 100) / 100
+        : null);
+
+    const isLocked = tukinRes?.status === 'final_terkunci' || Boolean(tukinRes?.is_locked);
 
     const ringkasan = {
       userId: me?.id,
@@ -34,44 +94,68 @@ export const kinerjaService = {
       jabatan: me?.jabatan?.nama_lokal || me?.role,
       periode: bulan,
       periodeLabel: monthLabelId(bulan),
-      hariKerja: rekapRes?.hari_kerja ?? pRow.hari_kerja_efektif ?? 0,
+      hariKerja: myTukin?.hari_kerja ?? rekapRes?.hari_kerja ?? pRow.hari_kerja_efektif ?? 0,
       hadir: pRow.hadir_kantor ?? 0,
       izin: pRow.izin ?? 0,
       tugasLuar: pRow.tugas_luar ?? 0,
-      totalHadir: pRow.jumlah_hadir ?? 0,
+      totalHadir: myTukin?.jumlah_hadir ?? pRow.jumlah_hadir ?? 0,
       presensiPersen,
       target,
       realisasi,
       kinerjaPersen,
-      bobotPresensi: 30,
-      bobotKinerja: 70,
+      bobotPresensi: effectiveBobotPresensi,
+      bobotKinerja: effectiveBobotKinerja,
       kontribusiPresensi,
       kontribusiKinerja,
       skor,
-      kategori: skor >= 90 ? 'Maksimal' : skor >= 81 ? 'Baik Sekali' : skor >= 70 ? 'Standar' : skor >= 61 ? 'Cukup' : 'Evaluasi',
+      tukinPersen: myTukin?.persentase_tukin ?? null,
+      paguTukin: myTukin?.pagu_tukin ?? me?.pagu_tukin ?? null,
+      nominalTukin: myTukin?.nominal_tukin ?? null,
+      isLocked,
+      statusPenguncian: isLocked ? 'Terkunci (Final)' : 'Estimasi (Belum Dikunci)',
+      kategori: skor !== null
+        ? (skor >= 90 ? 'Maksimal' : skor >= 81 ? 'Baik Sekali' : skor >= 70 ? 'Standar' : skor >= 61 ? 'Cukup' : 'Evaluasi')
+        : '—',
     };
 
-    const tukinRows = Array.isArray(tukinRes?.data) ? tukinRes.data : [];
-    const riwayat = tukinRows.length > 0
-      ? tukinRows.map((t) => ({
-          id: t.id || t.bulan,
-          periode: monthLabelId(t.bulan),
-          periodeKode: t.bulan,
-          target: t.target_kegiatan ?? target,
-          realisasi: t.realisasi_kegiatan ?? realisasi,
-          capaian: `${t.persentase_kinerja ?? kinerjaPersen}%`,
-          tukin: `${t.skor_akhir ?? skor}%`,
-          detail: {
+    const filteredTukinRows = tukinRows.filter((t) => {
+      const rowBulan = t.bulan || tukinRes?.bulan || bulan;
+      return String(rowBulan).startsWith(tahun);
+    });
+
+    const riwayat = filteredTukinRows.length > 0
+      ? filteredTukinRows.map((t) => {
+          const rowBulan = t.bulan || tukinRes?.bulan || bulan;
+          const rowPresensi = Number(t.persentase_presensi ?? presensiPersen);
+          const rowKinerja = Number(t.persentase_kinerja ?? kinerjaPersen);
+          const rowSkor = t.skor_akhir !== undefined && t.skor_akhir !== null ? Number(t.skor_akhir) : skor;
+          return {
+            id: t.id || rowBulan,
+            periode: monthLabelId(rowBulan),
+            periodeKode: rowBulan,
             target: t.target_kegiatan ?? target,
             realisasi: t.realisasi_kegiatan ?? realisasi,
-            presensiPersen: t.persentase_presensi ?? presensiPersen,
-            kinerjaPersen: t.persentase_kinerja ?? kinerjaPersen,
-            bobotPresensi: 30,
-            bobotKinerja: 70,
-            kontribusiPresensi: Math.round((t.persentase_presensi ?? presensiPersen) * 0.3 * 100) / 100,
-            kontribusiKinerja: Math.round((t.persentase_kinerja ?? kinerjaPersen) * 0.7 * 100) / 100,
-          },
-        }))
+            capaian: `${rowKinerja}%`,
+            tukin: rowSkor !== null ? `${rowSkor}%` : '—',
+            nominalTukin: t.nominal_tukin ?? null,
+            detail: {
+              target: t.target_kegiatan ?? target,
+              realisasi: t.realisasi_kegiatan ?? realisasi,
+              presensiPersen: rowPresensi,
+              kinerjaPersen: rowKinerja,
+              bobotPresensi: effectiveBobotPresensi,
+              bobotKinerja: effectiveBobotKinerja,
+              kontribusiPresensi: effectiveBobotPresensi !== null ? Math.round(rowPresensi * (effectiveBobotPresensi / 100) * 100) / 100 : null,
+              kontribusiKinerja: effectiveBobotKinerja !== null ? Math.round(rowKinerja * (effectiveBobotKinerja / 100) * 100) / 100 : null,
+              paguTukin: t.pagu_tukin ?? ringkasan.paguTukin,
+              nominalTukin: t.nominal_tukin ?? ringkasan.nominalTukin,
+              tukinPersen: t.persentase_tukin ?? ringkasan.tukinPersen,
+              kategori: rowSkor !== null
+                ? (rowSkor >= 90 ? 'Maksimal' : rowSkor >= 81 ? 'Baik Sekali' : rowSkor >= 70 ? 'Standar' : rowSkor >= 61 ? 'Cukup' : 'Evaluasi')
+                : null,
+            },
+          };
+        })
       : (ringkasan.totalHadir > 0 || ringkasan.realisasi > 0 ? [{
           id: bulan,
           periode: ringkasan.periodeLabel,
@@ -79,7 +163,8 @@ export const kinerjaService = {
           target,
           realisasi,
           capaian: `${kinerjaPersen}%`,
-          tukin: `${skor}%`,
+          tukin: skor !== null ? `${skor}%` : '—',
+          nominalTukin: ringkasan.nominalTukin,
           detail: ringkasan,
         }] : []);
 
@@ -188,29 +273,46 @@ export const kinerjaService = {
       request(ENDPOINTS.rencanaBulanan, { params: { user_id: userId, bulan } }).catch(() => null),
     ]);
 
+    const rencanaBulanan = renRes?.rencana_kegiatan || renRes?.data?.rencana_kegiatan || null;
+
     const kegiatan = (lapRes?.data ?? []).map((k) => {
       const rawText = String(k.realisasi_kegiatan || k.nama || '').trim();
       const tagMatch = rawText.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
       const kategori = tagMatch ? tagMatch[1] : (k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian'));
       const cleanName = tagMatch ? (rawText.slice(tagMatch[0].length).trim() || rawText) : rawText;
       const verif = k.verifikasi || 'menunggu';
-      const statusLabel = verif === 'disetujui' ? 'Disetujui' : verif === 'ditolak' ? 'Ditolak' : (k.status === 'draft' ? 'Draft' : 'Menunggu Verifikasi');
+      const statusRaw = k.status || 'terkirim';
+      const statusLabel = statusRaw === 'draft'
+        ? 'Draft'
+        : verif === 'ditolak'
+          ? 'Ditolak'
+          : verif === 'disetujui'
+            ? 'Tercatat'
+            : 'Tercatat';
+      const buktiNama = k.bukti_nama
+        || (k.bukti_path ? String(k.bukti_path).split('/').pop() : null)
+        || (k.bukti_url ? `Lampiran Bukti Kegiatan #${k.id}` : null);
+      const buktiUkuran = k.bukti_ukuran || k.bukti_size || null;
       return {
         id: k.id,
         tgl: k.date ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${k.date}T00:00:00`)) : '—',
         nama: cleanName,
         kategori,
+        rencana: k.rencana_kegiatan || rencanaBulanan || `${kategori} — ${cleanName}`,
         deskripsi: k.deskripsi || cleanName,
-        bukti: k.bukti_url ? 'Bukti Terlampir' : '—',
+        bukti: k.bukti_url ? (buktiNama || 'Bukti Terlampir') : '—',
+        buktiNama,
+        buktiUkuran,
         buktiUrl: k.bukti_url || null,
         status: statusLabel,
+        statusRaw,
         verifikasi: verif,
         catatanVerifikasi: k.catatan_verifikasi || null,
       };
     });
 
     return {
-      rencanaBulanan: renRes?.rencana_kegiatan || null,
+      rencanaBulanan,
       kegiatan,
     };
   },

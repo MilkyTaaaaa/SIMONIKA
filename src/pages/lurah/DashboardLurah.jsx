@@ -269,16 +269,35 @@ function DashboardLurah() {
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px', flexWrap: 'wrap' }}>
-                                <div style={{ minWidth: '120px' }}>
+                                <div style={{ minWidth: '180px' }}>
                                     <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Feedback diberikan</span>
-                                    <span style={{ fontSize: '28px', fontWeight: 800, color: '#0f172a' }}>{feedbackBulanIni.jumlah ?? 0}</span>
+                                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+                                        <span style={{ fontSize: '28px', fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>
+                                            {feedbackBulanIni.jumlah ?? 0}
+                                        </span>
+                                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>
+                                            dari minimum {feedbackBulanIni.target ?? 0} catatan individual
+                                        </span>
+                                    </div>
+                                    <span style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginTop: '4px' }}>
+                                        {(feedbackBulanIni.sisa ?? 0) > 0
+                                            ? `Kurang ${feedbackBulanIni.sisa} catatan lagi untuk memenuhi target bulanan`
+                                            : (feedbackBulanIni.target ?? 0) > 0
+                                                ? 'Target minimum feedback bulanan telah terpenuhi'
+                                                : 'Target minimum feedback belum diatur di Data Master'}
+                                    </span>
                                 </div>
 
-                                <div style={{ flex: 1, minWidth: '240px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                                    <div style={{ flex: 1, height: '10px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                                        <div style={{ width: `${Math.min(100, feedbackBulanIni.persen ?? 0)}%`, height: '100%', background: '#008eaa', borderRadius: '999px' }}></div>
+                                <div style={{ flex: 1, minWidth: '240px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
+                                        <span style={{ color: '#475569', fontWeight: 600 }}>
+                                            {feedbackBulanIni.label || `${feedbackBulanIni.jumlah ?? 0} dari minimum ${feedbackBulanIni.target ?? 0} catatan individual`}
+                                        </span>
+                                        <span style={{ fontSize: '14px', fontWeight: 700, color: '#008eaa' }}>{feedbackBulanIni.persen ?? 0}%</span>
                                     </div>
-                                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>{feedbackBulanIni.persen ?? 0}%</span>
+                                    <div style={{ width: '100%', height: '10px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                                        <div style={{ width: `${Math.min(100, feedbackBulanIni.persen ?? 0)}%`, height: '100%', background: '#008eaa', borderRadius: '999px', transition: 'width 0.3s ease' }}></div>
+                                    </div>
                                 </div>
 
                                 <div>

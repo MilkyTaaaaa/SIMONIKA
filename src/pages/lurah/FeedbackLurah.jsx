@@ -17,6 +17,15 @@ function FeedbackLurah() {
 
     const [pamongMaster, setPamongMaster] = useState([]);
     const [feedbackList, setFeedbackList] = useState([]);
+    const [feedbackProgress, setFeedbackProgress] = useState({
+        jumlah: 0,
+        realisasi: 0,
+        target: 0,
+        persen: 0,
+        sisa: 0,
+        label: '0 dari minimum 0 catatan individual',
+        ratioLabel: '0 / 0',
+    });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -36,9 +45,10 @@ function FeedbackLurah() {
         setLoading(true);
         setError(null);
         try {
-            const [usersRes, fbRes] = await Promise.all([
+            const [usersRes, fbRes, progressRes] = await Promise.all([
                 kinerjaService.getRekap({ bulan: currentPeriode }),
                 feedbackService.listFeedback({ bulan: currentPeriode }),
+                feedbackService.getLurahFeedbackProgress({ bulan: currentPeriode }),
             ]);
             const pamongs = (usersRes?.data ?? []).map((u) => ({
                 id: u.userId,
@@ -50,12 +60,13 @@ function FeedbackLurah() {
                 setIndivPenerimaId(String(pamongs[0].id));
             }
             setFeedbackList(fbRes?.data ?? []);
+            setFeedbackProgress(progressRes);
         } catch (err) {
             setError(err);
         } finally {
             setLoading(false);
         }
-    }, [indivPenerimaId]);
+    }, [currentPeriode, indivPenerimaId]);
 
     useEffect(() => {
         loadData();
@@ -135,10 +146,9 @@ function FeedbackLurah() {
         setKolekSelectedPamong([...pamongMaster]);
     };
 
-    const feedbackBulanIni = feedbackList.filter((f) => f.periode === currentPeriode);
-    const targetFeedback = Math.max(pamongMaster.length, 1);
-    const totalBulanIni = feedbackBulanIni.length;
-    const progresPct = Math.min(100, Math.round((totalBulanIni / targetFeedback) * 100));
+    const totalBulanIni = feedbackProgress.realisasi;
+    const targetFeedback = feedbackProgress.target;
+    const progresPct = feedbackProgress.persen;
 
     return (
         <DashboardLayoutLurah>
@@ -177,7 +187,7 @@ function FeedbackLurah() {
                                 <div>
                                     <h2 className="lurah-card-title">Ringkasan feedback bulanan</h2>
                                     <p className="lurah-card-subtitle">
-                                        Periode {currentPeriodeLabel} berdasarkan jumlah pamong aktif
+                                        Periode {currentPeriodeLabel} berdasarkan target minimum feedback Lurah
                                     </p>
                                 </div>
                             </div>
@@ -188,10 +198,10 @@ function FeedbackLurah() {
                                         FEEDBACK BULAN INI
                                     </span>
                                     <div style={{ fontSize: '28px', fontWeight: 800, color: '#0f172a', margin: '6px 0' }}>
-                                        {totalBulanIni} / {pamongMaster.length}
+                                        {totalBulanIni} / {targetFeedback}
                                     </div>
                                     <span style={{ fontSize: '12px', color: '#64748b' }}>
-                                        catatan tersimpan di database
+                                        {feedbackProgress.label}
                                     </span>
                                 </div>
 
@@ -203,7 +213,11 @@ function FeedbackLurah() {
                                         {progresPct}%
                                     </div>
                                     <span style={{ fontSize: '12px', color: '#64748b' }}>
-                                        total {feedbackList.length} feedback tercatat
+                                        {feedbackProgress.sisa > 0
+                                            ? `kurang ${feedbackProgress.sisa} catatan untuk memenuhi target`
+                                            : targetFeedback > 0
+                                                ? 'target minimum bulan ini terpenuhi'
+                                                : 'target minimum belum diatur di Data Master'}
                                     </span>
                                 </div>
                             </div>

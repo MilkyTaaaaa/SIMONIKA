@@ -37,14 +37,26 @@ function DataMasterAdmin() {
     const [formData, setFormData] = useState({
         nama: '',
         role: 'Pamong',
-        jabatan: 'Carik',
+        jabatan: '',
+        jabatanId: null,
         nip: '',
         wilayah: '',
         username: '',
         password: '',
-        target: 20,
+        target: 0,
         pagu: 'Rp 2200000',
     });
+
+    const findJabatan = useCallback((value) => {
+        if (value === undefined || value === null || value === '') return null;
+        const lower = String(value).trim().toLowerCase();
+        return jabatanList.find((j) =>
+            String(j.id) === lower ||
+            String(j.kode_standar || '').toLowerCase() === lower ||
+            String(j.nama_lokal || '').toLowerCase() === lower ||
+            String(j.jabatan || '').toLowerCase() === lower
+        ) || null;
+    }, [jabatanList]);
 
     // Toast state
     const [toast, setToast] = useState(null);
@@ -111,16 +123,18 @@ function DataMasterAdmin() {
     };
 
     const handleOpenAdd = () => {
+        const defaultJab = jabatanList[0] || null;
         setEditingItem(null);
         setFormData({
             nama: '',
             role: 'Pamong',
-            jabatan: jabatanList[0]?.jabatan || 'Carik',
+            jabatan: defaultJab ? (defaultJab.nama_lokal || defaultJab.jabatan) : '',
+            jabatanId: defaultJab?.id ?? null,
             nip: '',
             wilayah: '',
             username: '',
             password: '',
-            target: 20,
+            target: defaultJab ? Number(defaultJab.target ?? 0) : 0,
             pagu: 'Rp 2200000',
         });
         setModalFormOpen(true);
@@ -128,6 +142,9 @@ function DataMasterAdmin() {
 
     const handleOpenEdit = (item) => {
         const normalizedRole = item.role ? (item.role.charAt(0).toUpperCase() + item.role.slice(1)) : 'Pamong';
+        const matchedJab = normalizedRole === 'Pamong'
+            ? (findJabatan(item.jabatanId) || findJabatan(item.jabatan) || jabatanList[0] || null)
+            : null;
         setEditingItem(item);
         setFormData({
             nama: item.nama,
@@ -136,26 +153,44 @@ function DataMasterAdmin() {
                 ? 'Lurah'
                 : normalizedRole === 'Admin'
                     ? 'Admin'
-                    : (item.jabatan || jabatanList[0]?.jabatan || 'Carik'),
+                    : (matchedJab ? (matchedJab.nama_lokal || matchedJab.jabatan) : (item.jabatan || '')),
+            jabatanId: normalizedRole === 'Pamong' ? (matchedJab?.id ?? item.jabatanId ?? null) : null,
             nip: item.nip || '',
             wilayah: item.wilayah || '',
             username: item.username,
             password: '',
-            target: item.targetKegiatan ?? item.target ?? 20,
+            target: item.targetKegiatan ?? item.target ?? 0,
             pagu: item.paguTukin ? `Rp ${item.paguTukin.toLocaleString('id-ID')}` : (item.pagu || 'Rp 2200000'),
         });
         setModalFormOpen(true);
     };
 
     const handleRoleChange = (nextRole) => {
+        setFormData((prev) => {
+            if (nextRole === 'Lurah') {
+                return { ...prev, role: nextRole, jabatan: 'Lurah', jabatanId: null };
+            }
+            if (nextRole === 'Admin') {
+                return { ...prev, role: nextRole, jabatan: 'Admin', jabatanId: null };
+            }
+            const matchedJab = findJabatan(prev.jabatanId) || findJabatan(prev.jabatan) || jabatanList[0] || null;
+            return {
+                ...prev,
+                role: nextRole,
+                jabatan: matchedJab ? (matchedJab.nama_lokal || matchedJab.jabatan) : '',
+                jabatanId: matchedJab?.id ?? null,
+                target: !editingItem && matchedJab ? Number(matchedJab.target ?? 0) : prev.target,
+            };
+        });
+    };
+
+    const handleJabatanChange = (nextJabatanValue) => {
+        const matchedJab = findJabatan(nextJabatanValue);
         setFormData((prev) => ({
             ...prev,
-            role: nextRole,
-            jabatan: nextRole === 'Lurah'
-                ? 'Lurah'
-                : nextRole === 'Admin'
-                    ? 'Admin'
-                    : (jabatanList.some((j) => j.jabatan === prev.jabatan) ? prev.jabatan : (jabatanList[0]?.jabatan || 'Carik')),
+            jabatan: matchedJab ? (matchedJab.nama_lokal || matchedJab.jabatan) : nextJabatanValue,
+            jabatanId: matchedJab?.id ?? null,
+            target: !editingItem && matchedJab ? Number(matchedJab.target ?? 0) : prev.target,
         }));
     };
 
@@ -178,6 +213,9 @@ function DataMasterAdmin() {
         }
         setSubmitting(true);
         try {
+            const resolvedJabatanId = roleLower === 'pamong'
+                ? (formData.jabatanId ?? findJabatan(formData.jabatan)?.id ?? undefined)
+                : null;
             if (editingItem) {
                 await dataMasterService.update(editingItem.id, {
                     nama: formData.nama.trim(),
@@ -188,7 +226,7 @@ function DataMasterAdmin() {
                     targetKegiatan: Number(formData.target) || 0,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
-                    jabatanId: roleLower === 'pamong' ? undefined : null,
+                    jabatanId: resolvedJabatanId,
                     password: trimmedPassword || undefined,
                 }, editingItem);
                 showToast('Data Aparatur Diperbarui', `Data ${formData.nama.trim()} berhasil diperbarui.`);
@@ -200,7 +238,7 @@ function DataMasterAdmin() {
                     password: trimmedPassword,
                     role: roleLower,
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
-                    jabatanId: roleLower === 'pamong' ? undefined : null,
+                    jabatanId: resolvedJabatanId,
                     wilayah: formData.wilayah.trim(),
                     targetKegiatan: Number(formData.target) || 0,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
@@ -516,7 +554,7 @@ function DataMasterAdmin() {
                                                     <select 
                                                         className="admin-form-select"
                                                         value={formData.jabatan}
-                                                        onChange={(e) => setFormData({ ...formData, jabatan: e.target.value })}
+                                                        onChange={(e) => handleJabatanChange(e.target.value)}
                                                         disabled={formData.role !== 'Pamong'}
                                                     >
                                                         {formData.role === 'Lurah' ? (
@@ -524,16 +562,14 @@ function DataMasterAdmin() {
                                                         ) : formData.role === 'Admin' ? (
                                                             <option value="Admin">Admin</option>
                                                         ) : jabatanList.length > 0 ? (
-                                                            jabatanList.map((j) => (
-                                                                <option key={j.id} value={j.jabatan}>{j.jabatan}</option>
-                                                            ))
+                                                            jabatanList.map((j) => {
+                                                                const label = j.nama_lokal || j.jabatan;
+                                                                return (
+                                                                    <option key={j.id} value={label}>{label}</option>
+                                                                );
+                                                            })
                                                         ) : (
-                                                            <>
-                                                                <option value="Carik">Carik</option>
-                                                                <option value="Kasi">Kasi</option>
-                                                                <option value="Kaur">Kaur</option>
-                                                                <option value="Dukuh">Dukuh</option>
-                                                            </>
+                                                            <option value="">Memuat daftar jabatan...</option>
                                                         )}
                                                     </select>
                                                 </div>
@@ -614,7 +650,11 @@ function DataMasterAdmin() {
                                                     onChange={(e) => setFormData({ ...formData, target: parseInt(e.target.value) || 0 })}
                                                 />
                                                 <span className="admin-form-hint">
-                                                    Standar SOTK Hargomulyo: Carik: 35 | Kasi/Kaur: 30 | Dukuh: 24 kegiatan/bulan
+                                                    {formData.role === 'Lurah'
+                                                        ? 'Target minimum catatan feedback individual Lurah per bulan.'
+                                                        : jabatanList.length > 0
+                                                            ? `Master Jabatan: ${jabatanList.map((j) => `${j.nama_lokal || j.jabatan}: ${j.target}`).join(' | ')} kegiatan/bulan`
+                                                            : 'Target otomatis mengikuti Master Jabatan dan tetap dapat diedit manual.'}
                                                 </span>
                                             </div>
                                             <div className="admin-form-group">

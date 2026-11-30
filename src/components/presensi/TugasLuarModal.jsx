@@ -37,6 +37,9 @@ export default function TugasLuarModal({ user, onClose, onSuccess }) {
     if (!f.keterangan.trim()) return setError('Keterangan agenda tugas luar wajib diisi.');
     if (metode === 'dokumen_spt' && !file) return setError('Unggah dokumen SPT terlebih dahulu.');
     if (metode === 'live_selfie' && !photo) return setError('Ambil dan gunakan foto selfie terlebih dahulu.');
+    if (!geo.position?.latitude || !geo.position?.longitude) {
+      return setError('Lokasi GPS aktual belum tersedia. Aktifkan izin lokasi browser lalu coba lagi.');
+    }
     setBusy(true); setError('');
     try {
       onSuccess(await presensiService.createTugasLuar({

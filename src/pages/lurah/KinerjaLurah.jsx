@@ -4,7 +4,6 @@ import DashboardLayoutLurah from "../../components/DashboardLayoutLurah";
 import { useClock } from "../../hooks/useClock";
 import { Clock, Eye, CheckCircle2, ArrowLeft, FileText, AlertCircle, Plus } from "lucide-react";
 import { kinerjaService } from "../../services/kinerjaService";
-import { kegiatanService } from "../../services/kegiatanService";
 import { dashboardService } from "../../services/dashboardService";
 import { feedbackService } from "../../services/feedbackService";
 import { errorMessage } from "../../services/apiClient";
@@ -14,17 +13,20 @@ import "./lurah.css";
 
 function KinerjaLurah() {
     const { time, date } = useClock();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const tabParam = searchParams.get("tab");
+    const pamongIdParam = searchParams.get("pamongId");
     const [selectedTab, setSelectedTab] = useState(null);
     const activeTab = selectedTab || (tabParam === "lurah" ? "lurah" : "pamong");
     const setActiveTab = (tab) => setSelectedTab(tab);
 
     const [currentView, setCurrentView] = useState(null);
     const [selectedPamong, setSelectedPamong] = useState(null);
+    const [pamongRencanaBulanan, setPamongRencanaBulanan] = useState(null);
     const [pamongKegiatan, setPamongKegiatan] = useState([]);
     const [detailLoading, setDetailLoading] = useState(false);
+    const [detailError, setDetailError] = useState(null);
     const [selectedIntervensi, setSelectedIntervensi] = useState(null);
     const [toastMessage, setToastMessage] = useState(null);
 
@@ -72,48 +74,50 @@ function KinerjaLurah() {
         setTimeout(() => setToastMessage(null), 4000);
     };
 
-    const [verifyingId, setVerifyingId] = useState(null);
-    const [rejectingId, setRejectingId] = useState(null);
-    const [rejectReason, setRejectReason] = useState("");
-
-    const handleOpenDetailPamong = async (p) => {
+    const fetchDetailPamong = useCallback(async (p) => {
         setSelectedPamong(p);
         setCurrentView("detail-pamong");
         setPamongKegiatan([]);
-        setRejectingId(null);
-        setRejectReason("");
+        setPamongRencanaBulanan(null);
+        setDetailError(null);
         setDetailLoading(true);
         try {
             const res = await kinerjaService.getDetail(p.userId, { bulan: currentPeriode });
+            setPamongRencanaBulanan(res?.rencanaBulanan || null);
             setPamongKegiatan(res?.kegiatan ?? []);
-        } catch {
+        } catch (err) {
+            setDetailError(err);
             setPamongKegiatan([]);
         } finally {
             setDetailLoading(false);
         }
+    }, [currentPeriode]);
+
+    const handleOpenDetailPamong = (p) => {
+        setSearchParams({ pamongId: String(p.userId) });
     };
 
-    const handleVerifyKegiatan = async (kegId, status, catatan = "") => {
-        if (status === 'ditolak' && !catatan.trim()) {
-            showToast("Alasan penolakan wajib diisi.", 'error');
+    const handleBackToKinerja = () => {
+        setCurrentView(null);
+        setSelectedPamong(null);
+        setPamongKegiatan([]);
+        setPamongRencanaBulanan(null);
+        setDetailError(null);
+        setSearchParams({});
+    };
+
+    useEffect(() => {
+        if (!pamongIdParam) {
+            setCurrentView((prev) => (prev === "detail-pamong" ? null : prev));
             return;
         }
-        setVerifyingId(kegId);
-        try {
-            await kegiatanService.verifikasi(kegId, { status, catatan: catatan.trim() });
-            showToast(status === 'disetujui' ? "Laporan kegiatan berhasil disetujui." : "Laporan kegiatan ditolak dengan catatan.", 'success');
-            setRejectingId(null);
-            setRejectReason("");
-            if (selectedPamong) {
-                const res = await kinerjaService.getDetail(selectedPamong.userId, { bulan: currentPeriode });
-                setPamongKegiatan(res?.kegiatan ?? []);
+        if (!loading && pamongKinerjaList.length > 0) {
+            const matched = pamongKinerjaList.find((p) => String(p.userId) === String(pamongIdParam));
+            if (matched) {
+                fetchDetailPamong(matched);
             }
-        } catch (err) {
-            showToast(errorMessage(err), 'error');
-        } finally {
-            setVerifyingId(null);
         }
-    };
+    }, [loading, pamongIdParam, pamongKinerjaList, fetchDetailPamong]);
 
     const handleCreateIntervensi = async (e) => {
         e.preventDefault();
@@ -233,115 +237,162 @@ function KinerjaLurah() {
                         </div>
 
                         <div className="lurah-section-card">
-                            <div className="lurah-card-header">
+                            <div className="lurah-card-header" style={{ marginBottom: '4px' }}>
                                 <div>
-                                    <h2 className="lurah-card-title">Entri Kegiatan</h2>
+                                    <h2 className="lurah-card-title" style={{ textTransform: 'none', letterSpacing: 0, fontSize: '16.5px' }}>
+                                        Entri Kegiatan
+                                    </h2>
                                 </div>
                             </div>
 
                             {detailLoading ? (
                                 <LoadingState label="Memuat entri kegiatan..." />
+                            ) : detailError ? (
+                                <ErrorState error={detailError} onRetry={() => fetchDetailPamong(selectedPamong)} />
                             ) : pamongKegiatan.length === 0 ? (
                                 <EmptyState title="Belum ada kegiatan yang tersedia" />
                             ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                    {pamongKegiatan.map((keg) => (
-                                        <div key={keg.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                    {pamongKegiatan.map((keg, idx) => (
+                                        <div
+                                            key={keg.id}
+                                            style={{
+                                                paddingTop: idx > 0 ? '20px' : '0',
+                                                borderTop: idx > 0 ? '1px solid #e2e8f0' : 'none',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: '18px',
+                                            }}
+                                        >
+                                            {/* Metadata row: Tanggal pill kiri + Badge status kanan (Figma Arya) */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#008eaa' }}>{keg.tgl}</span>
+                                                    <span
+                                                        style={{
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            padding: '4px 12px',
+                                                            borderRadius: '999px',
+                                                            backgroundColor: '#f0f9fb',
+                                                            color: '#008eaa',
+                                                            fontSize: '12px',
+                                                            fontWeight: 700,
+                                                        }}
+                                                    >
+                                                        {keg.tgl}
+                                                    </span>
                                                     {keg.kategori && (
-                                                        <span className="lurah-badge lurah-badge-blue">{keg.kategori}</span>
+                                                        <span
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                padding: '4px 10px',
+                                                                borderRadius: '999px',
+                                                                backgroundColor: '#f8fafc',
+                                                                border: '1px solid #e2e8f0',
+                                                                color: '#475569',
+                                                                fontSize: '11.5px',
+                                                                fontWeight: 600,
+                                                            }}
+                                                        >
+                                                            {keg.kategori}
+                                                        </span>
                                                     )}
                                                 </div>
-                                                <span className={`lurah-badge ${keg.verifikasi === 'disetujui' ? 'lurah-badge-green' : keg.verifikasi === 'ditolak' ? 'lurah-badge-red' : 'lurah-badge-yellow'}`}>
+                                                <span
+                                                    className={`lurah-badge ${
+                                                        keg.statusRaw === 'draft'
+                                                            ? 'lurah-badge-yellow'
+                                                            : keg.verifikasi === 'ditolak'
+                                                                ? 'lurah-badge-red'
+                                                                : 'lurah-badge-green'
+                                                    }`}
+                                                >
                                                     {keg.status}
                                                 </span>
                                             </div>
+
+                                            {/* Bagian 1: Rencana kegiatan */}
                                             <div>
-                                                <h4 style={{ margin: '0 0 4px 0', fontSize: '13.5px', color: '#0f172a', fontWeight: 700 }}>{keg.nama}</h4>
-                                                <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>{keg.deskripsi || keg.lokasi || '—'}</p>
-                                                {keg.catatanVerifikasi && (
-                                                    <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#b91c1c', fontWeight: 500 }}>
-                                                        Catatan Verifikasi: {keg.catatanVerifikasi}
-                                                    </p>
-                                                )}
+                                                <h4 style={{ margin: '0 0 6px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
+                                                    Rencana kegiatan
+                                                </h4>
+                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65 }}>
+                                                    {keg.rencana || pamongRencanaBulanan || '—'}
+                                                </p>
                                             </div>
-                                            {keg.bukti && keg.bukti !== '—' && (
-                                                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                    <FileText size={16} color="#64748b" />
-                                                    {keg.buktiUrl ? (
-                                                        <AuthenticatedBuktiButton
-                                                            url={keg.buktiUrl}
-                                                            label={keg.bukti || 'Lihat Bukti'}
-                                                            title={`Bukti Kegiatan - ${keg.nama}`}
-                                                            style={{ fontSize: '12.5px', fontWeight: 500 }}
-                                                        />
-                                                    ) : (
-                                                        <span style={{ fontSize: '12.5px', color: '#334155', fontWeight: 500 }}>{keg.bukti}</span>
-                                                    )}
-                                                </div>
-                                            )}
-                                            {keg.verifikasi !== 'disetujui' && (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
-                                                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                                        <button
-                                                            type="button"
-                                                            className="lurah-btn-primary"
-                                                            style={{ padding: '6px 14px', fontSize: '12px' }}
-                                                            disabled={verifyingId === keg.id}
-                                                            onClick={() => handleVerifyKegiatan(keg.id, 'disetujui')}
-                                                        >
-                                                            <CheckCircle2 size={14} />
-                                                            <span>{verifyingId === keg.id ? 'Memproses...' : 'Setujui Laporan'}</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="lurah-btn-outline"
-                                                            style={{ padding: '6px 14px', fontSize: '12px', color: '#dc2626', borderColor: '#fca5a5' }}
-                                                            disabled={verifyingId === keg.id}
-                                                            onClick={() => {
-                                                                setRejectingId(rejectingId === keg.id ? null : keg.id);
-                                                                setRejectReason('');
+
+                                            {/* Bagian 2: Realisasi dan hasil kegiatan */}
+                                            <div>
+                                                <h4 style={{ margin: '0 0 6px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
+                                                    Realisasi dan hasil kegiatan
+                                                </h4>
+                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65 }}>
+                                                    {keg.deskripsi || keg.nama || '—'}
+                                                </p>
+                                            </div>
+
+                                            {/* Bagian 3: Bukti pendukung tercatat */}
+                                            <div>
+                                                <h4 style={{ margin: '0 0 10px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
+                                                    Bukti pendukung tercatat
+                                                </h4>
+                                                {keg.buktiUrl ? (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                        <div
+                                                            style={{
+                                                                background: '#f8fafc',
+                                                                border: '1px solid #f1f5f9',
+                                                                borderRadius: '10px',
+                                                                padding: '13px 16px',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                gap: '12px',
+                                                                flexWrap: 'wrap',
                                                             }}
                                                         >
-                                                            <span>Tolak Laporan</span>
-                                                        </button>
-                                                    </div>
-                                                    {rejectingId === keg.id && (
-                                                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                                            <input
-                                                                type="text"
-                                                                className="lurah-form-input"
-                                                                style={{ flex: 1, minWidth: '220px' }}
-                                                                placeholder="Tuliskan alasan penolakan laporan..."
-                                                                value={rejectReason}
-                                                                onChange={(e) => setRejectReason(e.target.value)}
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                                                                <FileText size={18} color="#008eaa" style={{ flexShrink: 0 }} />
+                                                                <span style={{ fontSize: '13px', color: '#1e293b', fontWeight: 500, wordBreak: 'break-word' }}>
+                                                                    {keg.buktiNama || keg.bukti}
+                                                                    {keg.buktiUkuran ? ` • ${keg.buktiUkuran}` : ''}
+                                                                </span>
+                                                            </div>
+                                                            <AuthenticatedBuktiButton
+                                                                url={keg.buktiUrl}
+                                                                label="Lihat Bukti"
+                                                                title={`Bukti Pendukung - ${keg.nama}`}
+                                                                style={{ fontSize: '12.5px', fontWeight: 600 }}
                                                             />
-                                                            <button
-                                                                type="button"
-                                                                className="lurah-btn-primary"
-                                                                style={{ background: '#dc2626', padding: '8px 14px', fontSize: '12px' }}
-                                                                disabled={verifyingId === keg.id}
-                                                                onClick={() => handleVerifyKegiatan(keg.id, 'ditolak', rejectReason)}
-                                                            >
-                                                                Kirim Penolakan
-                                                            </button>
                                                         </div>
-                                                    )}
-                                                </div>
-                                            )}
+                                                    </div>
+                                                ) : (
+                                                    <div
+                                                        style={{
+                                                            background: '#f8fafc',
+                                                            border: '1px solid #f1f5f9',
+                                                            borderRadius: '10px',
+                                                            padding: '12px 16px',
+                                                            fontSize: '13px',
+                                                            color: '#64748b',
+                                                        }}
+                                                    >
+                                                        Belum ada bukti pendukung tercatat.
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
                             )}
+                        </div>
 
-                            <div style={{ marginTop: '8px' }}>
-                                <button className="lurah-btn-outline" onClick={() => setCurrentView(null)}>
-                                    <ArrowLeft size={14} />
-                                    <span>Kembali ke Kinerja</span>
-                                </button>
-                            </div>
+                        <div>
+                            <button type="button" className="lurah-btn-outline" onClick={handleBackToKinerja}>
+                                <ArrowLeft size={14} />
+                                <span>Kembali ke Kinerja</span>
+                            </button>
                         </div>
                     </div>
                 )}
@@ -637,15 +688,22 @@ function KinerjaLurah() {
                                     </div>
 
                                     <div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '12px', flexWrap: 'wrap' }}>
                                             <span style={{ fontSize: '13px', color: '#475569', fontWeight: 600 }}>
-                                                {feedbackBulanIni.jumlah ?? 0} feedback dikirim bulan ini
+                                                {feedbackBulanIni.label || `${feedbackBulanIni.jumlah ?? 0} dari minimum ${feedbackBulanIni.target ?? 0} catatan individual`}
                                             </span>
                                             <span style={{ fontSize: '13px', fontWeight: 700, color: '#008eaa' }}>{feedbackBulanIni.persen ?? 0}%</span>
                                         </div>
                                         <div style={{ width: '100%', height: '10px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                                            <div style={{ width: `${Math.min(100, feedbackBulanIni.persen ?? 0)}%`, height: '100%', background: '#008eaa', borderRadius: '999px' }}></div>
+                                            <div style={{ width: `${Math.min(100, feedbackBulanIni.persen ?? 0)}%`, height: '100%', background: '#008eaa', borderRadius: '999px', transition: 'width 0.3s ease' }}></div>
                                         </div>
+                                        <p style={{ margin: '8px 0 0 0', fontSize: '12px', color: '#64748b' }}>
+                                            {(feedbackBulanIni.sisa ?? 0) > 0
+                                                ? `Kurang ${feedbackBulanIni.sisa} catatan individual lagi untuk memenuhi target minimum bulan ini.`
+                                                : (feedbackBulanIni.target ?? 0) > 0
+                                                    ? 'Target minimum feedback individual bulan ini telah terpenuhi.'
+                                                    : 'Target minimum feedback belum diatur pada Data Master Lurah.'}
+                                        </p>
                                     </div>
                                 </div>
 

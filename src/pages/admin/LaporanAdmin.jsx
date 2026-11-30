@@ -136,10 +136,7 @@ function LaporanAdmin() {
     const [currentPage, setCurrentPage] = useState(1);
 
     const [formEdit, setFormEdit] = useState({
-        nama: '',
         deskripsi: '',
-        output: '',
-        kendala: '',
     });
 
     const showToast = (msg) => {
@@ -152,8 +149,8 @@ function LaporanAdmin() {
         setError(null);
         try {
             const [res, intRes] = await Promise.all([
-                kegiatanService.list({ status: 'terkirim' }),
-                feedbackService.listLaporanIntervensi().catch(() => ({ data: [] })),
+                kegiatanService.list({ status: 'terkirim', bulan: selectedBulan }),
+                feedbackService.listLaporanIntervensi({ bulan: selectedBulan }).catch(() => ({ data: [] })),
             ]);
             setLaporanList(res?.data ?? []);
             setIntervensiList(intRes?.data ?? []);
@@ -162,7 +159,7 @@ function LaporanAdmin() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [selectedBulan]);
 
     useEffect(() => {
         loadData();
@@ -171,10 +168,7 @@ function LaporanAdmin() {
     const handleOpenEdit = (item) => {
         setEditingItem(item);
         setFormEdit({
-            nama: item.nama || '',
-            deskripsi: item.deskripsi || '',
-            output: item.output || '',
-            kendala: item.kendala || '',
+            deskripsi: item.deskripsi || item.nama || '',
         });
     };
 
@@ -184,10 +178,9 @@ function LaporanAdmin() {
         setSubmitting(true);
         try {
             await kegiatanService.update(editingItem.id, {
-                nama: formEdit.nama,
-                deskripsi: formEdit.deskripsi,
-                output: formEdit.output,
-                kendala: formEdit.kendala,
+                kategori: editingItem.kategori,
+                deskripsi: formEdit.deskripsi.trim(),
+                is_malam: editingItem.isMalam,
             });
             showToast('Perubahan laporan berhasil disimpan ke database.');
             await loadData();
@@ -573,46 +566,17 @@ function LaporanAdmin() {
                                     </div>
 
                                     <div className="admin-form-group">
-                                        <label className="admin-form-label">RENCANA / AGENDA KEGIATAN</label>
-                                        <input
-                                            type="text"
-                                            className="admin-form-input"
-                                            value={formEdit.nama}
-                                            onChange={(e) => setFormEdit({ ...formEdit, nama: e.target.value })}
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className="admin-form-group">
-                                        <label className="admin-form-label">URAIAN REALISASI KINERJA</label>
+                                        <label className="admin-form-label">URAIAN REALISASI KEGIATAN</label>
                                         <textarea
                                             className="admin-form-textarea"
-                                            rows={4}
+                                            rows={5}
                                             value={formEdit.deskripsi}
                                             onChange={(e) => setFormEdit({ ...formEdit, deskripsi: e.target.value })}
                                             required
                                         />
-                                    </div>
-
-                                    <div className="admin-form-group">
-                                        <label className="admin-form-label">OUTPUT / DOKUMEN BUKTI</label>
-                                        <input
-                                            type="text"
-                                            className="admin-form-input"
-                                            value={formEdit.output}
-                                            onChange={(e) => setFormEdit({ ...formEdit, output: e.target.value })}
-                                        />
-                                    </div>
-
-                                    <div className="admin-form-group">
-                                        <label className="admin-form-label">KENDALA YANG DIHADAPI (BILA ADA)</label>
-                                        <input
-                                            type="text"
-                                            className="admin-form-input"
-                                            placeholder="Penjelasan kendala bila ada"
-                                            value={formEdit.kendala}
-                                            onChange={(e) => setFormEdit({ ...formEdit, kendala: e.target.value })}
-                                        />
+                                        <span className="admin-form-hint">
+                                            Perubahan disimpan langsung ke field <code>realisasi_kegiatan</code> pada database laporan harian.
+                                        </span>
                                     </div>
                                 </div>
 

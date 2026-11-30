@@ -151,6 +151,45 @@ function DashboardPamong() {
                             </div>
                         </div>
 
+                        {/* Ringkasan Capaian Kinerja Bulanan */}
+                        <div className="pamong-card-section">
+                            <div className="pamong-card-section-header">
+                                <div>
+                                    <h2 className="pamong-card-section-title">Ringkasan Kinerja Bulanan</h2>
+                                    <p className="pamong-card-section-subtitle">
+                                        Progres target dan realisasi kegiatan periode {kinerja?.periodeLabel || 'berjalan'}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="pamong-link-action"
+                                    onClick={() => navigate('/kinerjapamong')}
+                                >
+                                    <span>Lihat Detail Kinerja</span>
+                                </button>
+                            </div>
+                            <div className="pamong-stats-grid-3" style={{ marginBottom: '12px' }}>
+                                <div className="pamong-stat-box">
+                                    <span className="pamong-stat-label">TARGET BULANAN</span>
+                                    <div className="pamong-stat-value">{kinerja?.target ?? 0}</div>
+                                    <p className="pamong-stat-sub">Kegiatan / Bulan</p>
+                                </div>
+                                <div className="pamong-stat-box">
+                                    <span className="pamong-stat-label">REALISASI</span>
+                                    <div className="pamong-stat-value" style={{ color: '#008eaa' }}>{kinerja?.realisasi ?? 0}</div>
+                                    <p className="pamong-stat-sub">Laporan Terkirim</p>
+                                </div>
+                                <div className="pamong-stat-box">
+                                    <span className="pamong-stat-label">CAPAIAN KINERJA</span>
+                                    <div className="pamong-stat-value" style={{ color: '#16a34a' }}>{kinerja?.capaianPersen ?? 0}%</div>
+                                    <p className="pamong-stat-sub">Pemenuhan Target SOTK</p>
+                                </div>
+                            </div>
+                            <div style={{ width: '100%', height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                                <div style={{ width: `${Math.min(100, kinerja?.capaianPersen ?? 0)}%`, height: '100%', background: '#008eaa', borderRadius: '999px', transition: 'width 0.3s ease' }} />
+                            </div>
+                        </div>
+
                         {/* Bottom 2 Columns Grid */}
                         <div className="pamong-grid-2">
                             {/* Left Column: Daftar Agenda Bulan Ini */}

@@ -35,16 +35,18 @@ function PresensiLurah() {
         setLoading(true);
         setError(null);
         try {
-            const [todayRes, sumRes, histRes, peerRes] = await Promise.all([
+            const [todayRes, sumRes, histRes, peerRes, pengRes] = await Promise.all([
                 presensiService.getMyToday(user.id),
                 presensiService.getMySummary({ userId: user.id }),
                 presensiService.getMyHistory({ page: 1, perPage: 20, userId: user.id }),
                 presensiService.getPeerStatus().catch(() => ({ items: [] })),
+                pengaturanService.getPengaturan().catch(() => null),
             ]);
             setTodayStatus(todayRes);
             setSummary(sumRes);
             setRiwayatSaya(histRes?.items ?? []);
             setPamongPresenceList((peerRes?.items ?? []).filter((item) => item.userId !== user.id));
+            if (pengRes) setPengaturan(pengRes);
         } catch (err) {
             setError(err);
         } finally {
