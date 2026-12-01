@@ -10,11 +10,12 @@ import {
 import './kinerjapamong.css';
 import { kinerjaService } from '../../services/kinerjaService';
 import { useAuth } from '../../context/AuthContext';
+import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 
 function KinerjaPamong() {
     const { user } = useAuth() || {};
-    const nowIso = new Date().toISOString().slice(0, 7);
+    const nowIso = todayIso().slice(0, 7);
     const currentYear = nowIso.slice(0, 4);
     const [bulan, setBulan] = useState(nowIso);
     const [tahun, setTahun] = useState(currentYear);

@@ -15,6 +15,7 @@ import { kegiatanService } from '../../services/kegiatanService';
 import { feedbackService } from '../../services/feedbackService';
 import { ENDPOINTS } from '../../config/api';
 import { downloadBlob, fetchBlob, errorMessage } from '../../services/apiClient';
+import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
@@ -130,7 +131,7 @@ function LaporanAdmin() {
     const [editingItem, setEditingItem] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [exporting, setExporting] = useState(null);
-    const [selectedBulan, setSelectedBulan] = useState(() => new Date().toISOString().slice(0, 7));
+    const [selectedBulan, setSelectedBulan] = useState(() => todayIso().slice(0, 7));
     const [exportFormat, setExportFormat] = useState('pdf');
     const [toast, setToast] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);

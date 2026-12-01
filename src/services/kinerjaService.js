@@ -1,6 +1,7 @@
 import { ENDPOINTS } from '../config/api.js';
 import { request } from './apiClient.js';
 import { todayIso } from '../utils/format.js';
+import { parseKegiatanPayload } from './kegiatanService.js';
 
 const monthLabelId = (ym) => {
   if (!ym) return '—';
@@ -268,27 +269,25 @@ export const kinerjaService = {
 
   async getDetail(userId, params = {}) {
     const bulan = params.bulan || todayIso().slice(0, 7);
-    const [lapRes, renRes] = await Promise.all([
-      request(ENDPOINTS.laporanHarian.list, { params: { user_id: userId, bulan, per_page: 100 } }),
-      request(ENDPOINTS.rencanaBulanan, { params: { user_id: userId, bulan } }).catch(() => null),
-    ]);
-
-    const rencanaBulanan = renRes?.rencana_kegiatan || renRes?.data?.rencana_kegiatan || null;
+    const lapRes = await request(ENDPOINTS.laporanHarian.list, {
+      params: { user_id: userId, bulan, per_page: 100 },
+    });
 
     const kegiatan = (lapRes?.data ?? []).map((k) => {
-      const rawText = String(k.realisasi_kegiatan || k.nama || '').trim();
-      const tagMatch = rawText.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
-      const kategori = tagMatch ? tagMatch[1] : (k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian'));
-      const cleanName = tagMatch ? (rawText.slice(tagMatch[0].length).trim() || rawText) : rawText;
+      const defaultKat = k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian');
+      const parsed = parseKegiatanPayload(
+        k.realisasi_kegiatan || k.nama,
+        defaultKat,
+        k.judul_kegiatan || k.judul || null,
+        k.deskripsi || null
+      );
       const verif = k.verifikasi || 'menunggu';
       const statusRaw = k.status || 'terkirim';
       const statusLabel = statusRaw === 'draft'
         ? 'Draft'
         : verif === 'ditolak'
           ? 'Ditolak'
-          : verif === 'disetujui'
-            ? 'Tercatat'
-            : 'Tercatat';
+          : 'Tercatat';
       const buktiNama = k.bukti_nama
         || (k.bukti_path ? String(k.bukti_path).split('/').pop() : null)
         || (k.bukti_url ? `Lampiran Bukti Kegiatan #${k.id}` : null);
@@ -296,10 +295,11 @@ export const kinerjaService = {
       return {
         id: k.id,
         tgl: k.date ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${k.date}T00:00:00`)) : '—',
-        nama: cleanName,
-        kategori,
-        rencana: k.rencana_kegiatan || rencanaBulanan || `${kategori} — ${cleanName}`,
-        deskripsi: k.deskripsi || cleanName,
+        nama: parsed.judul,
+        judul: parsed.judul,
+        kategori: parsed.kategori,
+        rencana: parsed.judul,
+        deskripsi: parsed.deskripsi,
         bukti: k.bukti_url ? (buktiNama || 'Bukti Terlampir') : '—',
         buktiNama,
         buktiUkuran,
@@ -312,7 +312,7 @@ export const kinerjaService = {
     });
 
     return {
-      rencanaBulanan,
+      rencanaBulanan: null,
       kegiatan,
     };
   },

@@ -1,0 +1,8 @@
+Domain_Data,Pamong,Lurah,Admin,Konsisten,Catatan_Bukti
+Target & Realisasi Kegiatan Budi (2026-11),"Target 30, Realisasi 2 (GET /tukin)","Target 30, Realisasi 2, 7% (GET /monitoring/bulanan)","Target 30, Realisasi 2, 7% (GET /monitoring/bulanan & /tukin/preview)",YA,100% identik di ketiga role
+Skor & Nominal TUKIN Budi (2026-11),"Skor 4.67, Nominal Rp150.000 (GET /tukin)",N/A,"Skor 4.67, Nominal Rp150.000 (GET /tukin/preview)",YA,100% identik antara Pamong dan Admin
+Target & Persentase Feedback Lurah (2026-11),N/A,"Target 3 dari GET /me -> 2/3 (67%) di Dashboard/Kinerja/Feedback Lurah","Target 5 dari GET /tukin/preview -> 2/5 (40%) di KinerjaAdmin & TukinAdmin",TIDAK,FOR-001: Backend TukinController belum membaca users.target_kegiatan Lurah
+Bobot TUKIN Presensi/Kinerja,Mengikuti skor aktual GET /tukin (30/70),Regulasi tetap Lurah (30/65/5),"30% + 70% dinamis di TukinAdmin & DashboardAdmin",YA,Konsisten saat 30/70; non-Admin butuh GET /pengaturan-sistem (AUD-002) untuk label bobot langsung
+Periode Bulan Default (00:00-07:00 WIB tgl 1),"Dashboard/Kegiatan: 2026-12; KinerjaPamong: 2026-11","Dashboard/Kinerja: 2026-12; FeedbackLurah: 2026-11","Dashboard/Presensi: 2026-12; Tukin/Kinerja/LaporanAdmin: 2026-11",TIDAK,FOR-002: 5 halaman masih memakai toISOString().slice(0,7) UTC
+Rencana Bulanan Pribadi Pamong,Tersimpan per user/bulan di /rencana-bulanan,Tidak ditampilkan di Detail Kinerja Lurah,Tidak ditampilkan sebagai laporan harian,YA,Sesuai arahan PM Section D
+Detail Laporan Kegiatan Pamong,Judul & Deskripsi terpisah (card draft 2 kata + ...),Judul di Rencana & Deskripsi di Realisasi (200 char + Read More; Read-Only),Terlihat di LaporanAdmin,YA,100% sinkron via parseKegiatanPayload

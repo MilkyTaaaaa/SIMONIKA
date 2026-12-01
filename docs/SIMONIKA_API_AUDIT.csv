@@ -1,0 +1,22 @@
+Endpoint,Method,Role_Diuji,HTTP_Status,Content_Type,Status_Integrasi,Catatan
+/api/auth/login,POST,Semua,200,application/json,OK,Token Sanctum diterbitkan
+/api/me,GET,Admin / Lurah / Pamong,200,application/json,OK,Mengembalikan profil + target_kegiatan + jabatan
+/api/users,GET,Admin,200,application/json,OK,5 user aktif termasuk nip & target_kegiatan
+/api/jabatan,GET,Admin,200,application/json,OK,4 jabatan (carik=30, kasi=30, kaur=25, dukuh=20)
+/api/pengaturan-sistem,GET,Admin,200,application/json,OK,bobot_presensi=30, bobot_kinerja=70, min_fb=5, batas_izin=5, radius=100
+/api/pengaturan-sistem,GET,Lurah,403,application/json,ISSUE (AUD-002),Anda tidak memiliki akses (blokir geofence/jam kerja client-side)
+/api/pengaturan-sistem,GET,Pamong,403,application/json,ISSUE (AUD-002),Anda tidak memiliki akses (blokir geofence/kuota/jam kerja client-side)
+/api/presensi,GET,Admin / Lurah / Pamong,200,application/json,OK,Mendukung filter date_from/date_to/user_id termasuk flag is_terlambat
+/api/presensi/rekap,GET,Admin / Pamong,200,application/json,OK,Rekap bulanan hari_kerja & kehadiran
+/api/presensi/hari-ini,GET,Lurah / Pamong,200,application/json,OK,Status kehadiran rekan/pamong hari ini
+/api/monitoring/bulanan,GET,Admin / Lurah,200,application/json,OK,Target/realisasi/capaian bulanan seluruh pamong
+/api/tukin/preview,GET,Admin / Lurah,200,application/json,ISSUE (FOR-001),target_feedback_lurah masih 5 walau users.target_kegiatan Lurah=3
+/api/tukin,GET,Pamong,200,application/json,OK,Skor & nominal identik dengan Admin /tukin/preview
+/api/laporan-harian,GET,Lurah / Pamong,200,application/json,OK,Daftar laporan harian terfilter bulan/user_id
+/api/rencana-bulanan,GET,Lurah / Pamong,200,application/json,OK,Mengembalikan rencana_kegiatan per user & bulan
+/api/feedback,GET,Lurah,200,application/json,OK,2 baris feedback bulan 2026-11
+/api/feedback,GET,Pamong,200,application/json,INFO (FOR-003),data=1 baris milik pamong1; jumlah_bulan_ini=2 (unscoped)
+/api/laporan-intervensi,GET,Admin / Lurah,200,application/json,OK,Narasi lengkap (diparsing FE ke ringkasan/kendala/output/outcome)
+/api/export/presensi,GET,Admin,200,text/csv,OK,CSV aktual dari database
+/api/export/tukin,GET,Admin,200,text/csv,OK,CSV aktual dari database
+/api/export/laporan-harian,GET,Admin,200,text/csv,OK,CSV aktual dari database

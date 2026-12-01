@@ -23,29 +23,50 @@ const toForm = (p) => {
   return clean;
 };
 
-const parseKategoriTag = (rawText, fallbackKategori) => {
+export const parseKegiatanPayload = (rawText, fallbackKategori = 'Laporan Harian', explicitJudul = null, explicitDeskripsi = null) => {
   const text = String(rawText || '').trim();
   const match = text.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
-  if (match) {
-    return {
-      kategori: match[1],
-      cleanText: text.slice(match[0].length).trim() || text,
-    };
-  }
-  return { kategori: fallbackKategori, cleanText: text };
+  const kategori = match ? match[1] : fallbackKategori;
+  const body = match ? text.slice(match[0].length).trim() : text;
+
+  const lines = body.split(/\r?\n/);
+  const firstLine = (lines[0] || '').trim();
+  const restLines = lines.slice(1).join('\n').trim();
+
+  const judul = (explicitJudul && String(explicitJudul).trim())
+    || firstLine
+    || body;
+  const deskripsi = (explicitDeskripsi && String(explicitDeskripsi).trim())
+    || restLines
+    || firstLine
+    || body;
+
+  return { kategori, judul, deskripsi, cleanText: body };
 };
 
-const encodeWithKategori = (kategori, text) => {
-  const clean = String(text || '').trim();
-  if (!kategori || /^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam)/i.test(clean)) {
-    return clean;
+export const encodeKegiatanPayload = ({ kategori, nama, deskripsi, realisasi_kegiatan }) => {
+  const title = String(nama || '').trim();
+  const desc = String(deskripsi || realisasi_kegiatan || '').trim();
+  let combined = '';
+  if (title && desc && title.toLowerCase() !== desc.toLowerCase()) {
+    combined = `${title}\n${desc}`;
+  } else {
+    combined = title || desc;
   }
-  return `[${kategori}] ${clean}`;
+  if (!kategori || /^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam)/i.test(combined)) {
+    return combined;
+  }
+  return `[${kategori}] ${combined}`;
 };
 
 const mapLaporan = (r) => {
   const defaultKat = r.kategori || (r.is_luar_jam_kerja ? 'Kegiatan Malam / Luar Jam' : 'Laporan Harian');
-  const parsed = parseKategoriTag(r.realisasi_kegiatan || r.nama, defaultKat);
+  const parsed = parseKegiatanPayload(
+    r.realisasi_kegiatan || r.nama,
+    defaultKat,
+    r.judul_kegiatan || r.judul || null,
+    r.deskripsi || null
+  );
   return {
     id: r.id,
     userId: r.user_id,
@@ -53,10 +74,11 @@ const mapLaporan = (r) => {
     jabatan: r.jabatan || 'Pamong',
     tanggalIso: r.date || r.tanggalIso || r.tanggal,
     tanggal: formatTanggalId(r.date || r.tanggalIso || r.tanggal),
-    nama: parsed.cleanText,
-    lokasi: r.lokasi || (r.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Kalurahan Hargomulyo'),
+    nama: parsed.judul,
+    judul: parsed.judul,
+    lokasi: r.lokasi || (r.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : ''),
     kategori: parsed.kategori,
-    deskripsi: r.deskripsi || parsed.cleanText,
+    deskripsi: parsed.deskripsi,
     output: r.output || (r.bukti_url ? 'Bukti Terlampir' : '—'),
     kendala: r.kendala || '—',
     bukti: r.bukti_url ? 'Lihat Bukti' : '—',
@@ -86,12 +108,16 @@ export const kegiatanService = {
 
   create: (p) => {
     const kategori = p.kategori || 'Laporan Harian';
-    const rawDesc = p.deskripsi || p.nama || p.realisasi_kegiatan;
     return request(ENDPOINTS.laporanHarian.list, {
       method: 'POST',
       body: toForm({
         date: p.tanggal || p.date,
-        realisasi_kegiatan: encodeWithKategori(kategori, rawDesc),
+        realisasi_kegiatan: encodeKegiatanPayload({
+          kategori,
+          nama: p.nama,
+          deskripsi: p.deskripsi,
+          realisasi_kegiatan: p.realisasi_kegiatan,
+        }),
         kategori,
         status: p.status || 'terkirim',
         is_luar_jam_kerja: (p.is_malam || p.is_luar_jam_kerja) ? '1' : '0',
@@ -102,9 +128,14 @@ export const kegiatanService = {
 
   update: (id, p) => {
     const kategori = p.kategori;
-    const rawDesc = p.deskripsi || p.nama || p.realisasi_kegiatan;
     const body = toForm({
-      realisasi_kegiatan: kategori ? encodeWithKategori(kategori, rawDesc) : rawDesc,
+      date: p.tanggal || p.date,
+      realisasi_kegiatan: encodeKegiatanPayload({
+        kategori,
+        nama: p.nama,
+        deskripsi: p.deskripsi,
+        realisasi_kegiatan: p.realisasi_kegiatan,
+      }),
       kategori,
       status: p.status,
       is_luar_jam_kerja: (p.is_malam || p.is_luar_jam_kerja) ? '1' : '0',

@@ -5,6 +5,7 @@ import { Sliders, X, CheckCircle2, Lock, Unlock, AlertTriangle } from 'lucide-re
 import { kinerjaService } from '../../services/kinerjaService';
 import { pengaturanService } from '../../services/pengaturanService';
 import { errorMessage } from '../../services/apiClient';
+import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
@@ -19,7 +20,7 @@ function TukinAdmin() {
     const [tiers, setTiers] = useState([]);
     const [rows, setRows] = useState([]);
     const [periodeLabel, setPeriodeLabel] = useState('');
-    const [bulan, setBulan] = useState(() => new Date().toISOString().slice(0, 7));
+    const [bulan, setBulan] = useState(() => todayIso().slice(0, 7));
     const [isLocked, setIsLocked] = useState(false);
     const [lockConfirmAction, setLockConfirmAction] = useState(null); // 'lock' | 'unlock' | null
     const [lockSubmitting, setLockSubmitting] = useState(false);
@@ -93,6 +94,11 @@ function TukinAdmin() {
 
     const handleSaveConfig = async (e) => {
         e.preventDefault();
+        if (isLocked) {
+            showToast('TUKIN periode ini sedang terkunci. Buka kunci terlebih dahulu untuk mengubah bobot.');
+            setModalOpen(false);
+            return;
+        }
         if (!isBobotRangeValid) {
             showToast('Total bobot presensi dan kinerja harus 100% (masing-masing 0–100%).');
             return;
@@ -204,8 +210,12 @@ function TukinAdmin() {
                         <button
                             type="button"
                             className="btn-teal"
-                            onClick={() => setModalOpen(true)}
-                            disabled={lockSubmitting}
+                            onClick={() => {
+                                if (!isLocked) setModalOpen(true);
+                            }}
+                            disabled={isLocked || loading || lockSubmitting}
+                            title={isLocked ? 'TUKIN periode ini terkunci. Buka kunci terlebih dahulu untuk mengatur bobot.' : 'Atur bobot komponen dan tier TUKIN'}
+                            style={isLocked ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                         >
                             <Sliders size={16} />
                             <span>Atur Bobot TUKIN</span>
@@ -384,7 +394,7 @@ function TukinAdmin() {
                     </>
                 )}
 
-                {modalOpen && typeof document !== 'undefined' && createPortal(
+                {modalOpen && !isLocked && typeof document !== 'undefined' && createPortal(
                     <div className="admin-modal-overlay" onClick={() => setModalOpen(false)}>
                         <div className="admin-modal-dialog" onClick={(e) => e.stopPropagation()}>
                             <div className="admin-modal-header">

@@ -20,7 +20,16 @@ import { kegiatanService } from '../../services/kegiatanService';
 import { kinerjaService } from '../../services/kinerjaService';
 import { errorMessage } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
+import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
+
+const truncateTwoWords = (text) => {
+    const normalized = String(text || '').trim().replace(/\s+/g, ' ');
+    if (!normalized) return '—';
+    const words = normalized.split(' ');
+    if (words.length <= 2) return normalized;
+    return `${words.slice(0, 2).join(' ')}...`;
+};
 
 function KegiatanPamong() {
     const { user } = useAuth() || {};
@@ -34,11 +43,11 @@ function KegiatanPamong() {
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
-    const currentBulan = new Date().toISOString().slice(0, 7);
+    const currentBulan = todayIso().slice(0, 7);
 
     // Form fields state
     const [tipeEntri, setTipeEntri] = useState('Rencana Harian');
-    const [tanggal, setTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+    const [tanggal, setTanggal] = useState(() => todayIso());
     const [nama, setNama] = useState('');
     const [lokasi, setLokasi] = useState('');
     const [deskripsi, setDeskripsi] = useState('');
@@ -125,6 +134,8 @@ function KegiatanPamong() {
 
     const resetForm = () => {
         setEditingId(null);
+        setTipeEntri('Rencana Harian');
+        setTanggal(todayIso());
         setNama('');
         setLokasi('');
         setDeskripsi('');
@@ -182,9 +193,7 @@ function KegiatanPamong() {
                     'success'
                 );
             }
-            if (status === 'terkirim') {
-                resetForm();
-            }
+            resetForm();
             await loadData();
         } catch (err) {
             showToast('Gagal Menyimpan', errorMessage(err), 'error');
@@ -195,13 +204,14 @@ function KegiatanPamong() {
 
     const handleEditDraft = (item) => {
         setEditingId(item.id);
-        setTanggal(item.tanggalIso || new Date().toISOString().slice(0, 10));
-        setNama(item.nama || '');
+        setTanggal(item.tanggalIso || todayIso());
+        setNama(item.judul || item.nama || '');
         setLokasi(item.lokasi || '');
         setTipeEntri(item.kategori || 'Rencana Harian');
-        setDeskripsi(item.deskripsi || item.nama || '');
+        setDeskripsi(item.deskripsi || '');
         setUploadedFile(null);
         setUploadedFileName(item.buktiNama || '');
+        if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
     const handleDeleteDraft = async (id) => {
@@ -278,7 +288,10 @@ function KegiatanPamong() {
                             </div>
                             <button
                                 className="btn-primary-teal"
-                                onClick={() => setViewMode('form')}
+                                onClick={() => {
+                                    resetForm();
+                                    setViewMode('form');
+                                }}
                             >
                                 <Plus size={18} />
                                 <span>Tambah Kegiatan</span>
@@ -338,7 +351,7 @@ function KegiatanPamong() {
                                                 Rencana Kegiatan Bulanan ({ringkasan?.periodeLabel || currentBulan})
                                             </h3>
                                             <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b' }}>
-                                                Rencana bulanan yang disimpan akan tampil pada detail laporan di Kinerja Lurah.
+                                                Catat rencana kegiatanmu untuk membantu mengatur aktivitas selama bulan ini.
                                             </p>
                                         </div>
                                         {hasRencanaBulanan && (
@@ -465,7 +478,7 @@ function KegiatanPamong() {
                             <div className="form-panel-card">
                                 <div className="panel-header-row">
                                     <h3 className="panel-header-title">
-                                        {editingId ? 'Edit Draft Kegiatan' : 'Entri Kegiatan Pamong'}
+                                        {editingId ? 'Edit Draf Kegiatan' : 'Tambah Laporan Kegiatan'}
                                     </h3>
                                     <span className="badge-point-green">+1 Poin Langsung</span>
                                 </div>
@@ -500,7 +513,7 @@ function KegiatanPamong() {
                                         <input
                                             type="text"
                                             className="form-input-custom"
-                                            placeholder="Contoh: Verifikasi Berkas SPJ BKK"
+                                            placeholder="Masukkan judul kegiatan..."
                                             value={nama}
                                             onChange={(e) => setNama(e.target.value)}
                                         />
@@ -510,7 +523,7 @@ function KegiatanPamong() {
                                         <input
                                             type="text"
                                             className="form-input-custom"
-                                            placeholder="Contoh: Balai Kalurahan Hargomulyo"
+                                            placeholder="Masukkan lokasi kegiatan..."
                                             value={lokasi}
                                             onChange={(e) => setLokasi(e.target.value)}
                                         />
@@ -522,7 +535,7 @@ function KegiatanPamong() {
                                     <textarea
                                         className="form-textarea-custom"
                                         rows={4}
-                                        placeholder="Tuliskan detail pelaksanaan kegiatan atau rencana kerja..."
+                                        placeholder="Tuliskan deskripsi atau hasil kegiatan..."
                                         value={deskripsi}
                                         onChange={(e) => setDeskripsi(e.target.value)}
                                     />
@@ -560,17 +573,28 @@ function KegiatanPamong() {
                                             <>
                                                 <UploadCloud size={32} className="upload-dropzone-icon" />
                                                 <p className="upload-dropzone-main">
-                                                    Klik untuk unggah Foto (.JPG/.PNG) atau Dokumen (.PDF)
+                                                    Klik untuk mengunggah foto atau dokumen.
                                                 </p>
                                                 <p className="upload-dropzone-sub">
-                                                    Maksimal 5 MB (Atau gunakan laporan teks langsung di atas)
+                                                    Format JPG, PNG, PDF, atau DOCX (Maksimal 5 MB)
                                                 </p>
                                             </>
                                         )}
                                     </div>
                                 </div>
 
-                                <div className="form-buttons-row">
+                                <div className="form-buttons-row" style={{ flexWrap: 'wrap' }}>
+                                    {editingId && (
+                                        <button
+                                            type="button"
+                                            className="btn-outline-teal"
+                                            style={{ borderColor: '#cbd5e1', color: '#475569' }}
+                                            disabled={submitting}
+                                            onClick={resetForm}
+                                        >
+                                            Batal Edit
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className="btn-outline-teal"
@@ -604,13 +628,35 @@ function KegiatanPamong() {
                                     <EmptyState title="Belum ada kegiatan tercatat" />
                                 ) : (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                                        {activities.map((item) => (
-                                            <div key={item.id} className="activity-card-item">
+                                        {activities.map((item) => {
+                                            const isBeingEdited = editingId === item.id;
+                                            return (
+                                            <div
+                                                key={item.id}
+                                                className="activity-card-item"
+                                                style={isBeingEdited ? { borderColor: '#008eaa', boxShadow: '0 0 0 2px rgba(0, 142, 170, 0.14)' } : undefined}
+                                            >
                                                 <div className="activity-card-header">
                                                     {item.status === 'draft' ? (
                                                         <span className="badge-pill-amber">Draft</span>
                                                     ) : (
                                                         <span className="badge-pill-success">Sudah Terkirim</span>
+                                                    )}
+                                                    {isBeingEdited && (
+                                                        <span
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                padding: '2px 10px',
+                                                                borderRadius: '999px',
+                                                                backgroundColor: '#e0f2fe',
+                                                                color: '#0369a1',
+                                                                fontSize: '11px',
+                                                                fontWeight: 700,
+                                                            }}
+                                                        >
+                                                            Sedang Diedit
+                                                        </span>
                                                     )}
                                                     {item.isMalam && (
                                                         <span className="badge-pill-orange">Kegiatan Malam</span>
@@ -618,8 +664,8 @@ function KegiatanPamong() {
                                                     <span>{item.tanggal}{item.kategori ? ` • ${item.kategori}` : ''}</span>
                                                 </div>
 
-                                                <h4 className="activity-card-title">{item.nama}</h4>
-                                                <p className="activity-card-body">{item.deskripsi}</p>
+                                                <h4 className="activity-card-title">{item.judul || item.nama}</h4>
+                                                <p className="activity-card-body">{truncateTwoWords(item.deskripsi)}</p>
 
                                                 <div className="activity-card-file">
                                                     {item.isMalam ? (
@@ -671,7 +717,8 @@ function KegiatanPamong() {
                                                     )}
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>

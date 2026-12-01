@@ -15,11 +15,12 @@ import { kinerjaService } from '../../services/kinerjaService';
 import { presensiService } from '../../services/presensiService';
 import { feedbackService } from '../../services/feedbackService';
 import { dataMasterService } from '../../services/dataMasterService';
+import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
 import './admin.css';
 
 function KinerjaAdmin() {
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const currentMonth = todayIso().slice(0, 7);
     const [search, setSearch] = useState('');
     const [selectedJabatan, setSelectedJabatan] = useState('Semua Jabatan');
     const [selectedPeriode, setSelectedPeriode] = useState(currentMonth);

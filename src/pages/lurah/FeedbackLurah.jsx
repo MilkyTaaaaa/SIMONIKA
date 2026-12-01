@@ -5,6 +5,7 @@ import { Clock, Eye, CheckCircle2, ArrowLeft, History, AlertCircle, X } from "lu
 import { kinerjaService } from "../../services/kinerjaService";
 import { feedbackService } from "../../services/feedbackService";
 import { errorMessage } from "../../services/apiClient";
+import { todayIso } from "../../utils/format";
 import { LoadingState, EmptyState, ErrorState } from "../../components/ui/States";
 import "./lurah.css";
 
@@ -30,7 +31,7 @@ function FeedbackLurah() {
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
-    const currentPeriode = new Date().toISOString().slice(0, 7);
+    const currentPeriode = todayIso().slice(0, 7);
     const currentPeriodeLabel = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date());
 
     const [indivPeriode, setIndivPeriode] = useState(currentPeriode);

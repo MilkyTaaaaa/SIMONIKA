@@ -7,6 +7,7 @@ import { kinerjaService } from "../../services/kinerjaService";
 import { dashboardService } from "../../services/dashboardService";
 import { feedbackService } from "../../services/feedbackService";
 import { errorMessage } from "../../services/apiClient";
+import { todayIso } from "../../utils/format";
 import { LoadingState, EmptyState, ErrorState } from "../../components/ui/States";
 import { AuthenticatedBuktiButton } from "../../components/ui/AuthenticatedBukti";
 import "./lurah.css";
@@ -23,14 +24,14 @@ function KinerjaLurah() {
 
     const [currentView, setCurrentView] = useState(null);
     const [selectedPamong, setSelectedPamong] = useState(null);
-    const [pamongRencanaBulanan, setPamongRencanaBulanan] = useState(null);
     const [pamongKegiatan, setPamongKegiatan] = useState([]);
+    const [expandedDescIds, setExpandedDescIds] = useState({});
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailError, setDetailError] = useState(null);
     const [selectedIntervensi, setSelectedIntervensi] = useState(null);
     const [toastMessage, setToastMessage] = useState(null);
 
-    const currentPeriode = new Date().toISOString().slice(0, 7);
+    const currentPeriode = todayIso().slice(0, 7);
     const currentPeriodeLabel = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date());
 
     const [formPeriode, setFormPeriode] = useState(currentPeriode);
@@ -78,12 +79,11 @@ function KinerjaLurah() {
         setSelectedPamong(p);
         setCurrentView("detail-pamong");
         setPamongKegiatan([]);
-        setPamongRencanaBulanan(null);
+        setExpandedDescIds({});
         setDetailError(null);
         setDetailLoading(true);
         try {
             const res = await kinerjaService.getDetail(p.userId, { bulan: currentPeriode });
-            setPamongRencanaBulanan(res?.rencanaBulanan || null);
             setPamongKegiatan(res?.kegiatan ?? []);
         } catch (err) {
             setDetailError(err);
@@ -101,9 +101,13 @@ function KinerjaLurah() {
         setCurrentView(null);
         setSelectedPamong(null);
         setPamongKegiatan([]);
-        setPamongRencanaBulanan(null);
+        setExpandedDescIds({});
         setDetailError(null);
         setSearchParams({});
+    };
+
+    const toggleExpandDesc = (kegId) => {
+        setExpandedDescIds((prev) => ({ ...prev, [kegId]: !prev[kegId] }));
     };
 
     useEffect(() => {
@@ -253,7 +257,14 @@ function KinerjaLurah() {
                                 <EmptyState title="Belum ada kegiatan yang tersedia" />
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                                    {pamongKegiatan.map((keg, idx) => (
+                                    {pamongKegiatan.map((keg, idx) => {
+                                        const fullDesc = String(keg.deskripsi || '—').trim() || '—';
+                                        const isLongDesc = fullDesc.length > 200;
+                                        const isExpanded = Boolean(expandedDescIds[keg.id]);
+                                        const visibleDesc = isLongDesc && !isExpanded
+                                            ? `${fullDesc.slice(0, 200).trimEnd()}...`
+                                            : fullDesc;
+                                        return (
                                         <div
                                             key={keg.id}
                                             style={{
@@ -264,7 +275,7 @@ function KinerjaLurah() {
                                                 gap: '18px',
                                             }}
                                         >
-                                            {/* Metadata row: Tanggal pill kiri + Badge status kanan (Figma Arya) */}
+                                            {/* Metadata row: Tanggal pill + Tipe laporan kiri, Badge status kanan */}
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                                     <span
@@ -312,27 +323,45 @@ function KinerjaLurah() {
                                                 </span>
                                             </div>
 
-                                            {/* Bagian 1: Rencana kegiatan */}
+                                            {/* Bagian 1: Rencana kegiatan (Tipe laporan + Judul kegiatan) */}
                                             <div>
                                                 <h4 style={{ margin: '0 0 6px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                                                     Rencana kegiatan
                                                 </h4>
-                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65 }}>
-                                                    {keg.rencana || pamongRencanaBulanan || '—'}
+                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#1e293b', fontWeight: 600, lineHeight: 1.6 }}>
+                                                    {keg.judul || keg.nama || '—'}
                                                 </p>
                                             </div>
 
-                                            {/* Bagian 2: Realisasi dan hasil kegiatan */}
+                                            {/* Bagian 2: Realisasi dan hasil kegiatan (Deskripsi dengan batas 200 karakter + Baca Selengkapnya) */}
                                             <div>
                                                 <h4 style={{ margin: '0 0 6px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                                                     Realisasi dan hasil kegiatan
                                                 </h4>
-                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65 }}>
-                                                    {keg.deskripsi || keg.nama || '—'}
+                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65, whiteSpace: 'pre-line', wordBreak: 'break-word' }}>
+                                                    {visibleDesc}
                                                 </p>
+                                                {isLongDesc && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleExpandDesc(keg.id)}
+                                                        style={{
+                                                            marginTop: '6px',
+                                                            background: 'none',
+                                                            border: 'none',
+                                                            padding: 0,
+                                                            color: '#008eaa',
+                                                            fontSize: '12.5px',
+                                                            fontWeight: 600,
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        {isExpanded ? 'Tampilkan Lebih Sedikit' : 'Baca Selengkapnya'}
+                                                    </button>
+                                                )}
                                             </div>
 
-                                            {/* Bagian 3: Bukti pendukung tercatat */}
+                                            {/* Bagian 3: Bukti pendukung tercatat (dipertahankan sesuai BUG-10) */}
                                             <div>
                                                 <h4 style={{ margin: '0 0 10px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                                                     Bukti pendukung tercatat
@@ -362,7 +391,7 @@ function KinerjaLurah() {
                                                             <AuthenticatedBuktiButton
                                                                 url={keg.buktiUrl}
                                                                 label="Lihat Bukti"
-                                                                title={`Bukti Pendukung - ${keg.nama}`}
+                                                                title={`Bukti Pendukung - ${keg.judul || keg.nama}`}
                                                                 style={{ fontSize: '12.5px', fontWeight: 600 }}
                                                             />
                                                         </div>
@@ -383,7 +412,8 @@ function KinerjaLurah() {
                                                 )}
                                             </div>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>

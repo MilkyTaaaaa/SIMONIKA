@@ -1,0 +1,24 @@
+No,Role,Halaman,Fitur,Status_Dinamis,Sumber_Data,Endpoint,Hardcoded_atau_Mock,Bukti
+1,Semua,login.jsx,Login Multi-Role & Session,DINAMIS,API,"POST /auth/login, GET /me",Tidak ada,Live browser login
+2,Pamong,DashboardPamong.jsx,Presensi Hari Ini & Rekap Kehadiran,DINAMIS,API,"GET /presensi, /presensi/rekap",Tidak ada,Railway GET 200
+3,Pamong,DashboardPamong.jsx,Ringkasan Kinerja Bulanan (Target/Realisasi/Capaian),DINAMIS,API,"GET /tukin, /me, /laporan-harian",Tidak ada,DashboardPamong.jsx:155-190
+4,Pamong,DashboardPamong.jsx,Agenda Bulan Ini & Rekan & Feedback,DINAMIS,API,"GET /laporan-harian, /presensi/hari-ini, /feedback",Tidak ada,Railway GET 200
+5,Pamong,PresensiPamong.jsx,Presensi Datang/Pulang (Live Camera + GPS),DINAMIS SEBAGIAN,API + Fallback Geofence,"POST /presensi/datang, /pulang-awal",Geofence client-side null (Railway 403 pengaturan),CaptureModal.jsx:28; Railway 403
+6,Pamong,PresensiPamong.jsx,Tugas Luar (SPT/Selfie + GPS Aktual),DINAMIS,API,"POST /presensi/datang",Tidak ada (fallback -7.8/110.2 sudah dihapus),TugasLuarModal.jsx:40-42
+7,Pamong,PresensiPamong.jsx,Izin/Sakit/Cuti Multi-Hari & Kuota,DINAMIS SEBAGIAN,API + Fallback max=5,"GET /presensi/rekap, POST /presensi/izin",Fallback max=5 saat Railway 403 pengaturan,presensiService.js:186-195,228-262
+8,Pamong,KegiatanPamong.jsx,Entri Harian (Draft/Edit/Batal/Kirim/Upload Bukti),DINAMIS,API,"GET/POST/PUT/DELETE /laporan-harian, /kirim",Tidak ada,04-06 screenshots
+9,Pamong,KegiatanPamong.jsx,Rencana Kegiatan Bulanan Pribadi,DINAMIS,API,"GET/POST/PUT /rencana-bulanan",Tidak ada,03-rencana-bulanan.png; Railway 200
+10,Pamong,KinerjaPamong.jsx,Kinerja & TUKIN Pamong (Skor/Pagu/Nominal/Filter),DINAMIS,API,"GET /tukin, /me, /presensi/rekap",Tidak ada (catatan UTC di FOR-002),Live cross-role GET probe
+11,Lurah,DashboardLurah.jsx,Rekap Presensi Hari Ini (termasuk Terlambat),DINAMIS,API,"GET /presensi/hari-ini, /presensi",Tidak ada,dashboardService.js:64-78
+12,Lurah,DashboardLurah.jsx,Ringkasan Kinerja Pamong & Evaluasi Lurah,DINAMIS,API,"GET /monitoring/bulanan, /tukin/preview",Bobot regulasi Lurah 30/65/5 (konstanta bisnis),Railway GET 200
+13,Lurah,DashboardLurah.jsx,Progres Feedback Bulanan,DINAMIS,API,"GET /me, /feedback, /tukin/preview",Tidak ada,03-progress-feedback-dashboard-lurah.png
+14,Lurah,PresensiLurah.jsx,Presensi Mandiri Lurah & Status Pamong,DINAMIS SEBAGIAN,API + Fallback Jam Kerja,"GET/POST /presensi*, /presensi/hari-ini",Jam kerja fallback saat Railway 403 pengaturan,PresensiLurah.jsx:38-48
+15,Lurah,KinerjaLurah.jsx,Rekap Kinerja Pamong & Detail Read-Only + Read More,DINAMIS,API,"GET /monitoring/bulanan, /laporan-harian, /bukti",Tidak ada,07-08 screenshots
+16,Lurah,KinerjaLurah.jsx,Tab Kinerja Lurah (Pemenuhan Feedback & Intervensi),DINAMIS,API,"GET /me, /feedback, GET/POST /laporan-intervensi",Tidak ada,04-progress-feedback-kinerja-lurah.png
+17,Lurah,FeedbackLurah.jsx,Ringkasan & Kirim Individual/Kolektif & Riwayat,DINAMIS,API,"GET/POST /feedback, /me, /tukin/preview",Tidak ada (catatan UTC di FOR-002),09-konsistensi-target-feedback.png
+18,Admin,DashboardAdmin.jsx,Aparatur & Presensi & Kinerja & Formula Bobot TUKIN,DINAMIS,API,"GET /users, /presensi, /monitoring/bulanan, /pengaturan-sistem",Tidak ada,02-formula-bobot-tukin.png
+19,Admin,DataMasterAdmin.jsx,CRUD Aparatur & Master Jabatan & Auto-Target,DINAMIS,API,"GET/POST/PUT/DELETE /users, GET/PUT /jabatan",Tidak ada,01-target-default-pamong.png; 08-target-lurah-data-master.png
+20,Admin,PresensiAdmin.jsx,Rekap Presensi + Filter Jabatan & Tanggal Dinamis,DINAMIS,API,"GET /presensi, /presensi/rekap, /jabatan",Tidak ada,PresensiAdmin.jsx:20-40
+21,Admin,KinerjaAdmin.jsx,Rekap Kinerja + Filter Periode/Jabatan + Intervensi,DINAMIS,API,"GET /monitoring/bulanan, /tukin/preview, /laporan-intervensi, /jabatan",Tidak ada (catatan UTC di FOR-002),KinerjaAdmin.jsx:40-60
+22,Admin,TukinAdmin.jsx,Kalkulasi TUKIN + Bobot/Section B + Lock/Unlock,DINAMIS,API,"GET /tukin/preview, PUT /pengaturan-sistem, POST /tukin/lock, DELETE /tukin/unlock",Tidak ada (catatan UTC di FOR-002),01-tukin-terbuka.png; 02-tukin-terkunci.png
+23,Admin,LaporanAdmin.jsx,Export CSV/Excel/PDF + Tabel Terfilter Bulan + Edit,DINAMIS,API,"GET /export/*, GET/PUT /laporan-harian, GET /laporan-intervensi",Tidak ada (catatan UTC di FOR-002),Railway GET 200 CSV
