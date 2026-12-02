@@ -170,6 +170,10 @@ class DashboardMonitoringController extends Controller
         $pengaturan = PengaturanSistem::first();
         $batasIzin = $pengaturan ? $pengaturan->batas_izin_sakit_per_bulan : 5;
 
+        // <--- 1. LETAKKAN DI SINI (tepat di bawah $batasIzin)
+        $bobotPresensi = ($pengaturan?->bobot_presensi ?? 30) / 100;
+        $bobotKinerja = ($pengaturan?->bobot_kinerja ?? 70) / 100;
+
         $pamongs = User::with('jabatan')
             ->where('role', 'pamong')
             ->orderBy('name')
@@ -182,8 +186,11 @@ class DashboardMonitoringController extends Controller
             ->get()
             ->groupBy('user_id');
 
+        // <--- Filter hanya laporan terkirim & tidak ditolak
         $laporanCount = LaporanHarian::whereBetween('date', [$awal->toDateString(), $akhir->toDateString()])
             ->whereIn('user_id', $pamongIds)
+            ->where('status', 'terkirim')
+            ->where('verifikasi', '!=', 'ditolak')
             ->selectRaw('user_id, count(*) as total')
             ->groupBy('user_id')
             ->pluck('total', 'user_id');
@@ -198,8 +205,16 @@ class DashboardMonitoringController extends Controller
             ->groupBy('pamong_id')
             ->pluck('total', 'pamong_id');
 
+        // <--- 2. MASUKKAN $bobotPresensi & $bobotKinerja KE DALAM use (...)
         $rekapPamong = $pamongs->map(function ($u) use (
-            $presensiBulan, $laporanCount, $rencanaBulan, $feedbackCountPerPamong, $hariKerja, $batasIzin
+            $presensiBulan,
+            $laporanCount,
+            $rencanaBulan,
+            $feedbackCountPerPamong,
+            $hariKerja,
+            $batasIzin,
+            $bobotPresensi,
+            $bobotKinerja
         ) {
             $records = $presensiBulan->get($u->id, collect());
             $hadir = $records->whereIn('type', ['datang', 'tugas_luar'])->count();
@@ -210,18 +225,19 @@ class DashboardMonitoringController extends Controller
             $hariEfektif = min($hariKerja, $hadir + $izinDiakui);
             $persenPresensi = $hariKerja > 0 ? (int) round(($hariEfektif / $hariKerja) * 100) : 0;
 
-            $targetKinerja = (int) ($u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
+            $targetKinerja = (int) ($u->target_kegiatan ?? $u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
             $realisasiKinerja = (int) ($laporanCount->get($u->id, 0));
             $persenKinerja = $targetKinerja > 0
                 ? (int) min(100, round(($realisasiKinerja / $targetKinerja) * 100))
                 : 0;
 
-            // Estimasi skor sementara (30% presensi + 70% kinerja)
-            $skorSementara = (int) round(($persenPresensi * 0.30) + ($persenKinerja * 0.70));
+            // <--- 3. GANTI 0.30 DAN 0.70 DENGAN VARIABEL DINAMIS
+            $skorSementara = (int) round(($persenPresensi * $bobotPresensi) + ($persenKinerja * $bobotKinerja));
 
             return [
                 'user_id' => $u->id,
                 'nama' => $u->name,
+                'nip' => $u->nip,
                 'jabatan' => $u->jabatan?->nama_lokal,
                 'padukuhan' => $u->padukuhan,
                 'sudah_isi_rencana' => $rencanaBulan->has($u->id),
@@ -717,6 +733,8 @@ class LaporanHarianController extends Controller
             'bulan' => 'sometimes|date_format:Y-m',
             'date_from' => 'sometimes|date_format:Y-m-d',
             'date_to' => 'sometimes|date_format:Y-m-d|after_or_equal:date_from',
+            'status' => 'sometimes|in:draft,terkirim',
+            'verifikasi' => 'sometimes|in:menunggu,disetujui,ditolak',
             'per_page' => 'sometimes|integer|min:1|max:100',
         ]);
 
@@ -727,10 +745,25 @@ class LaporanHarianController extends Controller
 
         if ($user->role === 'pamong') {
             $query->where('user_id', $user->id);
-        } elseif ($request->filled('user_id')) {
-            $query->where('user_id', $request->user_id);
+        } else {
+            if ($request->filled('user_id')) {
+                $query->where('user_id', $request->user_id);
+            }
+            // Draft tidak masuk antrean verifikasi Lurah (kecuali miliknya sendiri)
+            if ($user->role === 'lurah') {
+                $query->where(function ($q) use ($user) {
+                    $q->where('status', 'terkirim')
+                      ->orWhere('user_id', $user->id);
+                });
+            }
         }
 
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('verifikasi')) {
+            $query->where('verifikasi', $request->verifikasi);
+        }
         if ($request->filled('bulan')) {
             $awal = Carbon::parse($request->bulan . '-01')->startOfMonth();
             $query->whereBetween('date', [$awal->toDateString(), $awal->copy()->endOfMonth()->toDateString()]);
@@ -749,6 +782,9 @@ class LaporanHarianController extends Controller
             'date' => $l->date->toDateString(),
             'realisasi_kegiatan' => $l->realisasi_kegiatan,
             'is_luar_jam_kerja' => $l->is_luar_jam_kerja,
+            'status' => $l->status,
+            'verifikasi' => $l->verifikasi,
+            'catatan_verifikasi' => $l->catatan_verifikasi,
             'bukti_url' => $l->bukti_path ? url("/api/laporan-harian/{$l->id}/bukti") : null,
             'created_at' => $l->created_at?->toIso8601String(),
         ]);
@@ -764,20 +800,23 @@ class LaporanHarianController extends Controller
         }
 
         $maxKb = $pengaturan->max_ukuran_file_mb * 1024;
+        $status = $request->input('status', 'terkirim');
+        $buktiRule = $status === 'draft'
+            ? "nullable|file|mimes:jpg,jpeg,png,pdf,docx|max:{$maxKb}"
+            : "required|file|mimes:jpg,jpeg,png,pdf,docx|max:{$maxKb}";
 
         $validated = $request->validate([
             'date' => 'required|date_format:Y-m-d|before_or_equal:today',
             'realisasi_kegiatan' => 'required|string|max:2000',
+            'status' => 'sometimes|in:draft,terkirim',
             'is_luar_jam_kerja' => 'sometimes|in:true,false,1,0',
-            'bukti' => "nullable|file|mimes:jpg,jpeg,png,pdf|max:{$maxKb}",
+            'bukti' => $buktiRule,
         ]);
 
         $now = now();
         $tanggalLaporan = Carbon::createFromFormat('Y-m-d', $validated['date'])->startOfDay();
         $isLuarJamKerja = $request->boolean('is_luar_jam_kerja');
 
-        // Hitung batas waktu pelaporan:
-        // Reguler: akhir hari H (23:59:59). Luar jam kerja (malam): H+1 pukul deadline_laporan_malam (07:30)
         $deadlineJam = substr($pengaturan->deadline_laporan_malam, 0, 5);
         $batasWaktu = $isLuarJamKerja
             ? $tanggalLaporan->copy()->addDay()->setTimeFromTimeString($pengaturan->deadline_laporan_malam)
@@ -799,16 +838,22 @@ class LaporanHarianController extends Controller
             'date' => $tanggalLaporan->toDateString(),
             'realisasi_kegiatan' => $validated['realisasi_kegiatan'],
             'is_luar_jam_kerja' => $isLuarJamKerja,
+            'status' => $validated['status'] ?? 'terkirim',
+            'verifikasi' => 'menunggu',
+            'catatan_verifikasi' => null,
             'bukti_path' => $path,
         ]);
 
         return response()->json([
-            'message' => 'Laporan harian tersimpan',
+            'message' => $laporan->status === 'draft' ? 'Draft laporan tersimpan' : 'Laporan harian tersimpan',
             'data' => [
                 'id' => $laporan->id,
                 'date' => $laporan->date->toDateString(),
                 'realisasi_kegiatan' => $laporan->realisasi_kegiatan,
                 'is_luar_jam_kerja' => $laporan->is_luar_jam_kerja,
+                'status' => $laporan->status,
+                'verifikasi' => $laporan->verifikasi,
+                'catatan_verifikasi' => $laporan->catatan_verifikasi,
                 'bukti_url' => $laporan->bukti_path ? url("/api/laporan-harian/{$laporan->id}/bukti") : null,
             ],
         ], 201);
@@ -822,16 +867,47 @@ class LaporanHarianController extends Controller
             return response()->json(['message' => 'Anda tidak memiliki akses'], 403);
         }
 
+        if ($laporanHarian->verifikasi === 'disetujui') {
+            return response()->json([
+                'message' => 'Laporan yang sudah disetujui Lurah tidak dapat diubah',
+            ], 422);
+        }
+
         if ($laporanHarian->date->format('Y-m') < now()->format('Y-m')) {
             return response()->json([
                 'message' => 'Laporan dari periode bulan yang sudah lewat tidak dapat diubah',
             ], 422);
         }
 
+        $pengaturan = PengaturanSistem::first();
+        $maxKb = ($pengaturan?->max_ukuran_file_mb ?? 5) * 1024;
+
         $validated = $request->validate([
             'realisasi_kegiatan' => 'sometimes|required|string|max:2000',
-            'is_luar_jam_kerja' => 'sometimes|boolean',
+            'is_luar_jam_kerja' => 'sometimes|in:true,false,1,0',
+            'status' => 'sometimes|in:draft,terkirim',
+            'bukti' => "nullable|file|mimes:jpg,jpeg,png,pdf,docx|max:{$maxKb}",
         ]);
+
+        if (isset($validated['is_luar_jam_kerja'])) {
+            $validated['is_luar_jam_kerja'] = $request->boolean('is_luar_jam_kerja');
+        }
+
+        if ($request->hasFile('bukti')) {
+            if ($laporanHarian->bukti_path && Storage::exists($laporanHarian->bukti_path)) {
+                Storage::delete($laporanHarian->bukti_path);
+            }
+            $validated['bukti_path'] = $request->file('bukti')->store("laporan/{$user->id}");
+        }
+        unset($validated['bukti']);
+
+        $targetStatus = $validated['status'] ?? $laporanHarian->status;
+        $targetBukti = $validated['bukti_path'] ?? $laporanHarian->bukti_path;
+        if ($targetStatus === 'terkirim' && empty($targetBukti)) {
+            return response()->json([
+                'message' => 'Bukti fisik wajib dilampirkan untuk mengirim laporan',
+            ], 422);
+        }
 
         $laporanHarian->update($validated);
 
@@ -842,6 +918,114 @@ class LaporanHarianController extends Controller
                 'date' => $laporanHarian->date->toDateString(),
                 'realisasi_kegiatan' => $laporanHarian->realisasi_kegiatan,
                 'is_luar_jam_kerja' => $laporanHarian->is_luar_jam_kerja,
+                'status' => $laporanHarian->status,
+                'verifikasi' => $laporanHarian->verifikasi,
+                'catatan_verifikasi' => $laporanHarian->catatan_verifikasi,
+                'bukti_url' => $laporanHarian->bukti_path ? url("/api/laporan-harian/{$laporanHarian->id}/bukti") : null,
+            ],
+        ]);
+    }
+
+    public function kirim(Request $request, LaporanHarian $laporanHarian)
+    {
+        $user = $request->user();
+
+        if ($laporanHarian->user_id !== $user->id) {
+            return response()->json(['message' => 'Anda tidak memiliki akses'], 403);
+        }
+
+        if ($laporanHarian->status === 'terkirim') {
+            return response()->json(['message' => 'Laporan ini sudah berstatus terkirim'], 409);
+        }
+
+        $pengaturan = PengaturanSistem::first();
+        if (!$pengaturan) {
+            return response()->json(['message' => 'Pengaturan sistem belum tersedia'], 500);
+        }
+
+        $maxKb = $pengaturan->max_ukuran_file_mb * 1024;
+        $request->validate([
+            'bukti' => "nullable|file|mimes:jpg,jpeg,png,pdf,docx|max:{$maxKb}",
+        ]);
+
+        if ($request->hasFile('bukti')) {
+            if ($laporanHarian->bukti_path && Storage::exists($laporanHarian->bukti_path)) {
+                Storage::delete($laporanHarian->bukti_path);
+            }
+            $laporanHarian->bukti_path = $request->file('bukti')->store("laporan/{$user->id}");
+        }
+
+        if (empty($laporanHarian->bukti_path)) {
+            return response()->json([
+                'message' => 'Bukti fisik wajib dilampirkan sebelum mengirim draft laporan',
+            ], 422);
+        }
+
+        $deadlineJam = substr($pengaturan->deadline_laporan_malam, 0, 5);
+        $batasWaktu = $laporanHarian->is_luar_jam_kerja
+            ? $laporanHarian->date->copy()->addDay()->setTimeFromTimeString($pengaturan->deadline_laporan_malam)
+            : $laporanHarian->date->copy()->endOfDay();
+
+        if (now()->gt($batasWaktu)) {
+            return response()->json([
+                'message' => "Sudah melewati batas waktu pelaporan (H+1 {$deadlineJam})",
+            ], 422);
+        }
+
+        $laporanHarian->status = 'terkirim';
+        $laporanHarian->verifikasi = 'menunggu';
+        $laporanHarian->catatan_verifikasi = null;
+        $laporanHarian->save();
+
+        return response()->json([
+            'message' => 'Draft laporan berhasil dikirim',
+            'data' => [
+                'id' => $laporanHarian->id,
+                'date' => $laporanHarian->date->toDateString(),
+                'realisasi_kegiatan' => $laporanHarian->realisasi_kegiatan,
+                'is_luar_jam_kerja' => $laporanHarian->is_luar_jam_kerja,
+                'status' => $laporanHarian->status,
+                'verifikasi' => $laporanHarian->verifikasi,
+                'catatan_verifikasi' => $laporanHarian->catatan_verifikasi,
+                'bukti_url' => $laporanHarian->bukti_path ? url("/api/laporan-harian/{$laporanHarian->id}/bukti") : null,
+            ],
+        ]);
+    }
+
+    public function verifikasi(Request $request, LaporanHarian $laporanHarian)
+    {
+        if ($laporanHarian->status !== 'terkirim') {
+            return response()->json([
+                'message' => 'Laporan berstatus draft tidak dapat diverifikasi',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'verifikasi' => 'required|in:disetujui,ditolak',
+            'catatan_verifikasi' => 'required_if:verifikasi,ditolak|nullable|string|max:2000',
+        ]);
+
+        $laporanHarian->update([
+            'verifikasi' => $validated['verifikasi'],
+            'catatan_verifikasi' => $validated['verifikasi'] === 'ditolak'
+                ? $validated['catatan_verifikasi']
+                : ($validated['catatan_verifikasi'] ?? null),
+            'verified_by' => $request->user()->id,
+            'verified_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => $validated['verifikasi'] === 'disetujui'
+                ? 'Laporan harian berhasil disetujui'
+                : 'Laporan harian ditolak',
+            'data' => [
+                'id' => $laporanHarian->id,
+                'date' => $laporanHarian->date->toDateString(),
+                'realisasi_kegiatan' => $laporanHarian->realisasi_kegiatan,
+                'status' => $laporanHarian->status,
+                'verifikasi' => $laporanHarian->verifikasi,
+                'catatan_verifikasi' => $laporanHarian->catatan_verifikasi,
+                'verified_at' => $laporanHarian->verified_at?->toIso8601String(),
             ],
         ]);
     }
@@ -852,6 +1036,12 @@ class LaporanHarianController extends Controller
 
         if ($user->role !== 'admin' && $laporanHarian->user_id !== $user->id) {
             return response()->json(['message' => 'Anda tidak memiliki akses'], 403);
+        }
+
+        if ($user->role !== 'admin' && $laporanHarian->verifikasi === 'disetujui') {
+            return response()->json([
+                'message' => 'Laporan yang sudah disetujui Lurah tidak dapat dihapus',
+            ], 422);
         }
 
         if ($user->role !== 'admin' && $laporanHarian->date->format('Y-m') < now()->format('Y-m')) {
@@ -969,14 +1159,21 @@ class PengaturanSistemController extends Controller
             'jam_masuk_jumat' => '07:30',
             'jam_pulang_jumat' => '15:30',
             'toleransi_terlambat_menit' => 15,
-            'radius_meter' => 5000,
-            'latitude_kantor' => -7.800000,
-            'longitude_kantor' => 110.200000,
+            'radius_meter' => 100,
+            'latitude_kantor' => -7.8685125,
+            'longitude_kantor' => 110.0612656,
             'min_feedback_lurah_per_bulan' => 5,
+            'bobot_presensi' => 30,
+            'bobot_kinerja' => 70,
+            'tukin_tiers' => PengaturanSistem::defaultTukinTiers(),
             'batas_izin_sakit_per_bulan' => 5,
             'deadline_laporan_malam' => '07:30',
             'max_ukuran_file_mb' => 5,
         ]);
+
+        if (empty($pengaturan->tukin_tiers)) {
+            $pengaturan->tukin_tiers = PengaturanSistem::defaultTukinTiers();
+        }
 
         return response()->json($pengaturan);
     }
@@ -993,6 +1190,13 @@ class PengaturanSistemController extends Controller
             'latitude_kantor' => 'sometimes|numeric|between:-90,90',
             'longitude_kantor' => 'sometimes|numeric|between:-180,180',
             'min_feedback_lurah_per_bulan' => 'sometimes|integer|min:1|max:100',
+            'bobot_presensi' => 'sometimes|integer|min:0|max:100',
+            'bobot_kinerja' => 'sometimes|integer|min:0|max:100',
+            'tukin_tiers' => 'sometimes|array|min:1',
+            'tukin_tiers.*.min' => 'required|numeric|min:0|max:100',
+            'tukin_tiers.*.max' => 'required|numeric|min:0|max:100',
+            'tukin_tiers.*.persen' => 'required|integer|min:0|max:100',
+            'tukin_tiers.*.kategori' => 'required|string|max:100',
             'batas_izin_sakit_per_bulan' => 'sometimes|integer|min:0|max:31',
             'deadline_laporan_malam' => 'sometimes|date_format:H:i',
             'max_ukuran_file_mb' => 'sometimes|integer|min:1|max:20',
@@ -1016,7 +1220,20 @@ class PengaturanSistemController extends Controller
             ], 422);
         }
 
+        $bobotPresensi = $validated['bobot_presensi'] ?? $pengaturan->bobot_presensi ?? 30;
+        $bobotKinerja = $validated['bobot_kinerja'] ?? $pengaturan->bobot_kinerja ?? 70;
+        if (($bobotPresensi + $bobotKinerja) !== 100) {
+            return response()->json([
+                'message' => 'Total bobot_presensi dan bobot_kinerja harus berjumlah 100',
+            ], 422);
+        }
+
         $pengaturan->update($validated);
+        $pengaturan->refresh();
+
+        if (empty($pengaturan->tukin_tiers)) {
+            $pengaturan->tukin_tiers = PengaturanSistem::defaultTukinTiers();
+        }
 
         return response()->json([
             'message' => 'Pengaturan berhasil diperbarui',
@@ -1804,10 +2021,12 @@ class UserController extends Controller
             'username' => 'required|string|max:100|unique:users,username',
             'password' => 'required|string|min:6',
             'name' => 'required|string|max:255',
+            'nip' => 'nullable|string|max:50',
             'role' => 'required|in:pamong,lurah,admin',
             'jabatan_id' => 'required_if:role,pamong|nullable|exists:jabatan,id',
             'padukuhan' => 'nullable|string|max:100',
             'pagu_tukin' => 'nullable|integer|min:0',
+            'target_kegiatan' => 'nullable|integer|min:0',
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
@@ -1824,10 +2043,12 @@ class UserController extends Controller
         $validated = $request->validate([
             'username' => "sometimes|required|string|max:100|unique:users,username,{$user->id}",
             'name' => 'sometimes|required|string|max:255',
+            'nip' => 'nullable|string|max:50',
             'role' => 'sometimes|required|in:pamong,lurah,admin',
             'jabatan_id' => 'nullable|exists:jabatan,id',
             'padukuhan' => 'nullable|string|max:100',
             'pagu_tukin' => 'nullable|integer|min:0',
+            'target_kegiatan' => 'nullable|integer|min:0',
             'password' => 'sometimes|required|string|min:6',
         ]);
 
@@ -1989,17 +2210,28 @@ class LaporanHarian extends Model
         'date',
         'realisasi_kegiatan',
         'is_luar_jam_kerja',
+        'status',
+        'verifikasi',
+        'catatan_verifikasi',
+        'verified_by',
+        'verified_at',
         'bukti_path',
     ];
 
     protected $casts = [
         'date' => 'date:Y-m-d',
         'is_luar_jam_kerja' => 'boolean',
+        'verified_at' => 'datetime',
     ];
 
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function verifier()
+    {
+        return $this->belongsTo(User::class, 'verified_by');
     }
 }
 
@@ -2044,10 +2276,28 @@ class PengaturanSistem extends Model
         'jam_masuk_jumat', 'jam_pulang_jumat',
         'toleransi_terlambat_menit', 'radius_meter',
         'latitude_kantor', 'longitude_kantor',
-        'batas_izin_sakit_per_bulan', 'min_feedback_lurah_per_bulan' ,
+        'batas_izin_sakit_per_bulan', 'min_feedback_lurah_per_bulan',
+        'bobot_presensi', 'bobot_kinerja', 'tukin_tiers',
         'deadline_laporan_malam',
         'max_ukuran_file_mb',
     ];
+
+    protected $casts = [
+        'bobot_presensi' => 'integer',
+        'bobot_kinerja' => 'integer',
+        'tukin_tiers' => 'array',
+    ];
+
+    public static function defaultTukinTiers(): array
+    {
+        return [
+            ['min' => 90, 'max' => 100, 'persen' => 100, 'kategori' => 'Maksimal'],
+            ['min' => 81, 'max' => 89,  'persen' => 90,  'kategori' => 'Baik Sekali'],
+            ['min' => 70, 'max' => 80,  'persen' => 80,  'kategori' => 'Standar'],
+            ['min' => 61, 'max' => 69,  'persen' => 40,  'kategori' => 'Cukup'],
+            ['min' => 0,  'max' => 60,  'persen' => 10,  'kategori' => 'Evaluasi'],
+        ];
+    }
 }
 
 
@@ -2181,10 +2431,12 @@ use Laravel\Sanctum\HasApiTokens;
     'username',
     'password',
     'name',
+    'nip',
     'role',
     'jabatan_id',
     'padukuhan',
     'pagu_tukin',
+    'target_kegiatan',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -2267,22 +2519,21 @@ use Carbon\Carbon;
 
 class TukinCalculatorService
 {
-    public static function konversiTierTukin(float $skorAkhir): int
+    public static function konversiTierTukin(float $skorAkhir, ?array $tiers = null): int
     {
-        if ($skorAkhir >= 90.0) {
-            return 100;
-        }
-        if ($skorAkhir > 80.0) {
-            return 90;
-        }
-        if ($skorAkhir > 70.0) {
-            return 80;
-        }
-        if ($skorAkhir > 60.0) {
-            return 40;
+        $list = !empty($tiers) ? $tiers : PengaturanSistem::defaultTukinTiers();
+
+        // Urutkan dari batas min tertinggi ke terendah agar desimal seperti 89.5 tetap cocok di tier >= 81
+        usort($list, fn ($a, $b) => ((float) ($b['min'] ?? 0)) <=> ((float) ($a['min'] ?? 0)));
+
+        foreach ($list as $tier) {
+            if ($skorAkhir >= (float) ($tier['min'] ?? 0)) {
+                return (int) ($tier['persen'] ?? 0);
+            }
         }
 
-        return 10;
+        $terendah = end($list);
+        return (int) ($terendah['persen'] ?? 10);
     }
 
     public static function hitungBulanan(string $bulan): array
@@ -2290,7 +2541,6 @@ class TukinCalculatorService
         $awal = Carbon::parse($bulan . '-01')->startOfMonth();
         $akhir = $awal->copy()->endOfMonth();
 
-        // Hitung hari kerja efektif Senin-Jumat
         $hariKerja = 0;
         for ($d = $awal->copy(); $d->lte($akhir); $d->addDay()) {
             if ($d->isWeekday()) {
@@ -2301,8 +2551,12 @@ class TukinCalculatorService
         $pengaturan = PengaturanSistem::first();
         $batasIzin = $pengaturan ? (int) $pengaturan->batas_izin_sakit_per_bulan : 5;
         $minFeedbackLurah = $pengaturan ? (int) $pengaturan->min_feedback_lurah_per_bulan : 5;
+        $bobotPresensi = ($pengaturan?->bobot_presensi ?? 30) / 100;
+        $bobotKinerja = ($pengaturan?->bobot_kinerja ?? 70) / 100;
+        $tukinTiers = !empty($pengaturan?->tukin_tiers)
+            ? $pengaturan->tukin_tiers
+            : PengaturanSistem::defaultTukinTiers();
 
-        // Ambil seluruh pegawai (pamong & lurah)
         $pegawai = User::with('jabatan')
             ->whereIn('role', ['pamong', 'lurah'])
             ->orderByRaw("FIELD(role, 'lurah', 'pamong')")
@@ -2316,8 +2570,11 @@ class TukinCalculatorService
             ->get()
             ->groupBy('user_id');
 
+        // Hanya hitung laporan terkirim yang tidak ditolak Lurah
         $laporanCount = LaporanHarian::whereBetween('date', [$awal->toDateString(), $akhir->toDateString()])
             ->whereIn('user_id', $pegawaiIds)
+            ->where('status', 'terkirim')
+            ->where('verifikasi', '!=', 'ditolak')
             ->selectRaw('user_id, count(*) as total')
             ->groupBy('user_id')
             ->pluck('total', 'user_id');
@@ -2325,7 +2582,7 @@ class TukinCalculatorService
         $totalFeedbackBulan = Feedback::where('bulan', $bulan)->count();
         $sudahIntervensi = LaporanIntervensi::where('bulan', $bulan)->exists();
 
-        // 1. Hitung Pamong terlebih dahulu untuk mendapatkan rata-rata kinerja seluruh pamong
+        // 1. Hitung Pamong
         $hasilPamong = [];
         foreach ($pegawai->where('role', 'pamong') as $u) {
             $records = $presensiBulan->get($u->id, collect());
@@ -2338,20 +2595,21 @@ class TukinCalculatorService
                 ? round(($hariEfektif / $hariKerja) * 100, 2)
                 : 0.0;
 
-            $targetKegiatan = (int) ($u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
+            $targetKegiatan = (int) ($u->target_kegiatan ?? $u->jabatan?->beban_kerja_minimal_bulanan ?? 0);
             $realisasiKegiatan = (int) ($laporanCount->get($u->id, 0));
             $persenKinerja = $targetKegiatan > 0
                 ? min(100.0, round(($realisasiKegiatan / $targetKegiatan) * 100, 2))
                 : 0.0;
 
-            $skorAkhir = round(($persenPresensi * 0.30) + ($persenKinerja * 0.70), 2);
-            $persenTukin = self::konversiTierTukin($skorAkhir);
+            $skorAkhir = round(($persenPresensi * $bobotPresensi) + ($persenKinerja * $bobotKinerja), 2);
+            $persenTukin = self::konversiTierTukin($skorAkhir, $tukinTiers);
             $pagu = (int) ($u->pagu_tukin ?? 0);
             $nominal = (int) round($pagu * ($persenTukin / 100));
 
             $hasilPamong[] = [
                 'user_id' => $u->id,
                 'nama' => $u->name,
+                'nip' => $u->nip,
                 'role' => 'pamong',
                 'jabatan' => $u->jabatan?->nama_lokal,
                 'padukuhan' => $u->padukuhan,
@@ -2376,7 +2634,10 @@ class TukinCalculatorService
             ? round(collect($hasilPamong)->avg('persentase_kinerja'), 2)
             : 0.0;
 
-        // 2. Hitung Lurah: 30% Presensi Lurah + 65% Rata-rata Kinerja Pamong + 5% Feedback Lurah
+        // 2. Hitung Lurah (bobot_presensi + (bobot_kinerja - 5%) kinerja pamong + 5% feedback Lurah)
+        $bobotFeedbackLurah = min(0.05, $bobotKinerja);
+        $bobotKinerjaLurah = max(0.0, $bobotKinerja - $bobotFeedbackLurah);
+
         $hasilLurah = [];
         foreach ($pegawai->where('role', 'lurah') as $u) {
             $records = $presensiBulan->get($u->id, collect());
@@ -2394,19 +2655,20 @@ class TukinCalculatorService
                 : 100.0;
 
             $skorAkhir = round(
-                ($persenPresensi * 0.30) +
-                ($rataRataKinerjaPamong * 0.65) +
-                ($persenFeedback * 0.05),
+                ($persenPresensi * $bobotPresensi) +
+                ($rataRataKinerjaPamong * $bobotKinerjaLurah) +
+                ($persenFeedback * $bobotFeedbackLurah),
                 2
             );
 
-            $persenTukin = self::konversiTierTukin($skorAkhir);
+            $persenTukin = self::konversiTierTukin($skorAkhir, $tukinTiers);
             $pagu = (int) ($u->pagu_tukin ?? 0);
             $nominal = (int) round($pagu * ($persenTukin / 100));
 
             $hasilLurah[] = [
                 'user_id' => $u->id,
                 'nama' => $u->name,
+                'nip' => $u->nip,
                 'role' => 'lurah',
                 'jabatan' => 'Lurah',
                 'padukuhan' => null,
@@ -2414,7 +2676,7 @@ class TukinCalculatorService
                 'jumlah_hadir' => $hadir,
                 'jumlah_izin_diakui' => $izinDiakui,
                 'persentase_presensi' => $persenPresensi,
-                'target_kegiatan' => null,
+                'target_kegiatan' => $u->target_kegiatan,
                 'realisasi_kegiatan' => (int) ($laporanCount->get($u->id, 0)),
                 'persentase_kinerja' => $rataRataKinerjaPamong,
                 'jumlah_feedback_lurah' => $totalFeedbackBulan,
@@ -4803,6 +5065,102 @@ return new class extends Migration
 };
 
 
+==================== D:\OLER\COOLYEAH DEK\PAD\simonika\database\migrations\2026_11_29_235810_add_nip_and_target_kegiatan_to_users_table.php ====================
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->string('nip', 50)->nullable()->after('name');
+            $table->unsignedInteger('target_kegiatan')->nullable()->after('pagu_tukin');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropColumn(['nip', 'target_kegiatan']);
+        });
+    }
+};
+
+
+==================== D:\OLER\COOLYEAH DEK\PAD\simonika\database\migrations\2026_11_29_235830_add_bobot_and_tiers_to_pengaturan_sistem_table.php ====================
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('pengaturan_sistem', function (Blueprint $table) {
+            $table->unsignedTinyInteger('bobot_presensi')->default(30)->after('min_feedback_lurah_per_bulan');
+            $table->unsignedTinyInteger('bobot_kinerja')->default(70)->after('bobot_presensi');
+            $table->json('tukin_tiers')->nullable()->after('bobot_kinerja');
+        });
+
+        DB::table('pengaturan_sistem')
+            ->whereNull('tukin_tiers')
+            ->update([
+                'tukin_tiers' => json_encode([
+                    ['min' => 90, 'max' => 100, 'persen' => 100, 'kategori' => 'Maksimal'],
+                    ['min' => 81, 'max' => 89,  'persen' => 90,  'kategori' => 'Baik Sekali'],
+                    ['min' => 70, 'max' => 80,  'persen' => 80,  'kategori' => 'Standar'],
+                    ['min' => 61, 'max' => 69,  'persen' => 40,  'kategori' => 'Cukup'],
+                    ['min' => 0,  'max' => 60,  'persen' => 10,  'kategori' => 'Evaluasi'],
+                ]),
+            ]);
+    }
+
+    public function down(): void
+    {
+        Schema::table('pengaturan_sistem', function (Blueprint $table) {
+            $table->dropColumn(['bobot_presensi', 'bobot_kinerja', 'tukin_tiers']);
+        });
+    }
+};
+
+
+==================== D:\OLER\COOLYEAH DEK\PAD\simonika\database\migrations\2026_11_29_235834_add_status_and_verifikasi_to_laporan_harian_table.php ====================
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('laporan_harian', function (Blueprint $table) {
+            $table->enum('status', ['draft', 'terkirim'])->default('terkirim')->after('is_luar_jam_kerja');
+            $table->enum('verifikasi', ['menunggu', 'disetujui', 'ditolak'])->default('menunggu')->after('status');
+            $table->text('catatan_verifikasi')->nullable()->after('verifikasi');
+            $table->foreignId('verified_by')->nullable()->after('catatan_verifikasi')->constrained('users')->nullOnDelete();
+            $table->timestamp('verified_at')->nullable()->after('verified_by');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('laporan_harian', function (Blueprint $table) {
+            $table->dropForeign(['verified_by']);
+            $table->dropColumn(['status', 'verifikasi', 'catatan_verifikasi', 'verified_by', 'verified_at']);
+        });
+    }
+};
+
+
 ==================== D:\OLER\COOLYEAH DEK\PAD\simonika\database\seeders\DatabaseSeeder.php ====================
 <?php
 
@@ -5202,6 +5560,7 @@ Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
 Route::middleware(['auth:sanctum', 'role:lurah'])->group(function () {
     Route::post('/feedback', [FeedbackController::class, 'store']);
     Route::post('/laporan-intervensi', [LaporanIntervensiController::class, 'store']);
+    Route::patch('/laporan-harian/{laporanHarian}/verifikasi', [LaporanHarianController::class, 'verifikasi']);
 });
 
 // Lurah & Admin (DP-08 Dashboard Monitoring & Lihat Intervensi)
@@ -5225,6 +5584,8 @@ Route::middleware(['auth:sanctum', 'role:pamong,lurah'])->group(function () {
     Route::put('/rencana-bulanan', [RencanaBulananController::class, 'update']);
     Route::post('/laporan-harian', [LaporanHarianController::class, 'store']);
     Route::put('/laporan-harian/{laporanHarian}', [LaporanHarianController::class, 'update']);
+
+    Route::post('/laporan-harian/{laporanHarian}/kirim', [LaporanHarianController::class, 'kirim']);
 });
 
 
