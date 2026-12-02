@@ -163,8 +163,7 @@ class ExportLaporanController extends Controller
             $tugasLuar = $records->where('type', 'tugas_luar')->count();
             $izin = $records->where('type', 'izin')->count();
             $terlambat = $records->where('is_terlambat', true)->count();
-            $pulangAwal = $records->where('type', 'pulang_awal')->count();
-
+            $pulangAwal = $records->where('type', 'pulang')->where('is_auto_generated', false)->count();
             $izinDiakui = min($izin, $batasIzin);
             $hariEfektif = min($hariKerja, $hadirKantor + $tugasLuar + $izinDiakui);
             $persenHadir = $hariKerja > 0 ? round(($hariEfektif / $hariKerja) * 100, 2) : 0.0;
