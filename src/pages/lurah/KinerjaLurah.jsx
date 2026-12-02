@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import DashboardLayoutLurah from "../../components/DashboardLayoutLurah";
 import { useClock } from "../../hooks/useClock";
-import { Clock, Eye, CheckCircle2, ArrowLeft, FileText, AlertCircle, Plus } from "lucide-react";
+import { Clock, Eye, CheckCircle2, ArrowLeft, FileText, AlertCircle, Plus, X } from "lucide-react";
 import { kinerjaService } from "../../services/kinerjaService";
 import { dashboardService } from "../../services/dashboardService";
 import { feedbackService } from "../../services/feedbackService";
@@ -26,6 +27,7 @@ function KinerjaLurah() {
     const [selectedPamong, setSelectedPamong] = useState(null);
     const [pamongKegiatan, setPamongKegiatan] = useState([]);
     const [expandedDescIds, setExpandedDescIds] = useState({});
+    const [selectedKegiatanDetail, setSelectedKegiatanDetail] = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailError, setDetailError] = useState(null);
     const [selectedIntervensi, setSelectedIntervensi] = useState(null);
@@ -258,9 +260,14 @@ function KinerjaLurah() {
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                                     {pamongKegiatan.map((keg, idx) => {
+                                        const fullTitle = String(keg.judul || keg.nama || '—').trim() || '—';
                                         const fullDesc = String(keg.deskripsi || '—').trim() || '—';
+                                        const isLongTitle = fullTitle.length > 140;
                                         const isLongDesc = fullDesc.length > 200;
                                         const isExpanded = Boolean(expandedDescIds[keg.id]);
+                                        const visibleTitle = isLongTitle && !isExpanded
+                                            ? `${fullTitle.slice(0, 140).trimEnd()}...`
+                                            : fullTitle;
                                         const visibleDesc = isLongDesc && !isExpanded
                                             ? `${fullDesc.slice(0, 200).trimEnd()}...`
                                             : fullDesc;
@@ -273,6 +280,9 @@ function KinerjaLurah() {
                                                 display: 'flex',
                                                 flexDirection: 'column',
                                                 gap: '18px',
+                                                minWidth: 0,
+                                                maxWidth: '100%',
+                                                overflow: 'hidden',
                                             }}
                                         >
                                             {/* Metadata row: Tanggal pill + Tipe laporan kiri, Badge status kanan */}
@@ -324,40 +334,56 @@ function KinerjaLurah() {
                                             </div>
 
                                             {/* Bagian 1: Rencana kegiatan (Tipe laporan + Judul kegiatan) */}
-                                            <div>
+                                            <div style={{ minWidth: 0 }}>
                                                 <h4 style={{ margin: '0 0 6px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                                                     Rencana kegiatan
                                                 </h4>
-                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#1e293b', fontWeight: 600, lineHeight: 1.6 }}>
-                                                    {keg.judul || keg.nama || '—'}
+                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#1e293b', fontWeight: 600, lineHeight: 1.6, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                                                    {visibleTitle}
                                                 </p>
                                             </div>
 
-                                            {/* Bagian 2: Realisasi dan hasil kegiatan (Deskripsi dengan batas 200 karakter + Baca Selengkapnya) */}
-                                            <div>
+                                            {/* Bagian 2: Realisasi dan hasil kegiatan (Deskripsi dengan batas 200 karakter + Lihat Deskripsi Lengkap) */}
+                                            <div style={{ minWidth: 0 }}>
                                                 <h4 style={{ margin: '0 0 6px 0', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                                                     Realisasi dan hasil kegiatan
                                                 </h4>
-                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65, whiteSpace: 'pre-line', wordBreak: 'break-word' }}>
+                                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                                                     {visibleDesc}
                                                 </p>
-                                                {isLongDesc && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => toggleExpandDesc(keg.id)}
-                                                        style={{
-                                                            marginTop: '6px',
-                                                            background: 'none',
-                                                            border: 'none',
-                                                            padding: 0,
-                                                            color: '#008eaa',
-                                                            fontSize: '12.5px',
-                                                            fontWeight: 600,
-                                                            cursor: 'pointer',
-                                                        }}
-                                                    >
-                                                        {isExpanded ? 'Tampilkan Lebih Sedikit' : 'Baca Selengkapnya'}
-                                                    </button>
+                                                {(isLongDesc || isLongTitle) && (
+                                                    <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSelectedKegiatanDetail({ ...keg, fullTitle, fullDesc })}
+                                                            style={{
+                                                                background: 'none',
+                                                                border: 'none',
+                                                                padding: 0,
+                                                                color: '#008eaa',
+                                                                fontSize: '12.5px',
+                                                                fontWeight: 600,
+                                                                cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            Lihat Deskripsi Lengkap
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleExpandDesc(keg.id)}
+                                                            style={{
+                                                                background: 'none',
+                                                                border: 'none',
+                                                                padding: 0,
+                                                                color: '#475569',
+                                                                fontSize: '12px',
+                                                                fontWeight: 600,
+                                                                cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            {isExpanded ? 'Tampilkan Lebih Sedikit' : 'Perluas di Halaman'}
+                                                        </button>
+                                                    </div>
                                                 )}
                                             </div>
 
@@ -529,25 +555,25 @@ function KinerjaLurah() {
                             <span className="lurah-badge lurah-badge-green">{selectedIntervensi.status}</span>
                         </div>
 
-                        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                            <div>
+                        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+                            <div style={{ minWidth: 0 }}>
                                 <p style={{ margin: '0 0 4px 0', fontSize: '11.5px', fontWeight: 700, color: '#64748b' }}>RINGKASAN INTERVENSI</p>
-                                <p style={{ margin: 0, fontSize: '13.5px', color: '#0f172a', lineHeight: 1.5 }}>{selectedIntervensi.ringkasan}</p>
+                                <p style={{ margin: 0, fontSize: '13.5px', color: '#0f172a', lineHeight: 1.6, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{selectedIntervensi.ringkasan}</p>
                             </div>
 
-                            <div>
+                            <div style={{ minWidth: 0 }}>
                                 <p style={{ margin: '0 0 4px 0', fontSize: '11.5px', fontWeight: 700, color: '#64748b' }}>KENDALA DAN HAMBATAN UTAMA</p>
-                                <p style={{ margin: 0, fontSize: '13.5px', color: '#0f172a', lineHeight: 1.5 }}>{selectedIntervensi.kendala}</p>
+                                <p style={{ margin: 0, fontSize: '13.5px', color: '#0f172a', lineHeight: 1.6, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{selectedIntervensi.kendala}</p>
                             </div>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                                <div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
+                                <div style={{ minWidth: 0 }}>
                                     <p style={{ margin: '0 0 4px 0', fontSize: '11.5px', fontWeight: 700, color: '#64748b' }}>OUTPUT INTERVENSI</p>
-                                    <p style={{ margin: 0, fontSize: '13px', color: '#334155' }}>{selectedIntervensi.output}</p>
+                                    <p style={{ margin: 0, fontSize: '13px', color: '#334155', lineHeight: 1.6, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{selectedIntervensi.output}</p>
                                 </div>
-                                <div>
+                                <div style={{ minWidth: 0 }}>
                                     <p style={{ margin: '0 0 4px 0', fontSize: '11.5px', fontWeight: 700, color: '#64748b' }}>OUTCOME / DAMPAK</p>
-                                    <p style={{ margin: 0, fontSize: '13px', color: '#334155' }}>{selectedIntervensi.outcome}</p>
+                                    <p style={{ margin: 0, fontSize: '13px', color: '#334155', lineHeight: 1.6, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{selectedIntervensi.outcome}</p>
                                 </div>
                             </div>
                         </div>
@@ -732,7 +758,7 @@ function KinerjaLurah() {
                                                 ? `Kurang ${feedbackBulanIni.sisa} catatan individual lagi untuk memenuhi target minimum bulan ini.`
                                                 : (feedbackBulanIni.target ?? 0) > 0
                                                     ? 'Target minimum feedback individual bulan ini telah terpenuhi.'
-                                                    : 'Target minimum feedback belum diatur pada Data Master Lurah.'}
+                                                    : 'Target minimum feedback belum diatur pada Pengaturan Sistem.'}
                                         </p>
                                     </div>
                                 </div>
@@ -788,10 +814,10 @@ function KinerjaLurah() {
                                                             <tr key={item.id}>
                                                                 <td style={{ fontWeight: 600 }}>{item.periode}</td>
                                                                 <td>{item.tanggal}</td>
-                                                                <td style={{ maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                <td title={item.ringkasan} style={{ maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                     {item.ringkasan}
                                                                 </td>
-                                                                <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                <td title={item.kendala} style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                     {item.kendala}
                                                                 </td>
                                                                 <td>
@@ -822,6 +848,90 @@ function KinerjaLurah() {
                     </>
                 )}
             </div>
+
+            {selectedKegiatanDetail && typeof document !== 'undefined' && createPortal(
+                <div
+                    className="lurah-detail-modal-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Detail Deskripsi Kegiatan Pamong"
+                    onClick={() => setSelectedKegiatanDetail(null)}
+                >
+                    <div className="lurah-detail-modal-dialog" onClick={(e) => e.stopPropagation()}>
+                        <div className="lurah-detail-modal-header">
+                            <div style={{ minWidth: 0 }}>
+                                <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#008eaa' }}>
+                                    Detail Laporan Kegiatan
+                                </p>
+                                <h3 className="lurah-detail-modal-title">
+                                    {selectedKegiatanDetail.fullTitle}
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                className="lurah-detail-modal-close"
+                                onClick={() => setSelectedKegiatanDetail(null)}
+                                aria-label="Tutup detail deskripsi"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="lurah-detail-modal-body">
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <span
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        padding: '4px 10px',
+                                        borderRadius: '999px',
+                                        backgroundColor: '#f0f9fb',
+                                        color: '#008eaa',
+                                        fontSize: '12px',
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    {selectedKegiatanDetail.tgl}
+                                </span>
+                                {selectedKegiatanDetail.kategori && (
+                                    <span
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            padding: '4px 10px',
+                                            borderRadius: '999px',
+                                            backgroundColor: '#f8fafc',
+                                            border: '1px solid #e2e8f0',
+                                            color: '#475569',
+                                            fontSize: '11.5px',
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        {selectedKegiatanDetail.kategori}
+                                    </span>
+                                )}
+                            </div>
+                            <div>
+                                <p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
+                                    Realisasi dan hasil kegiatan
+                                </p>
+                                <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.65, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                                    {selectedKegiatanDetail.fullDesc}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="lurah-detail-modal-footer">
+                            <button
+                                type="button"
+                                className="lurah-btn-teal"
+                                onClick={() => setSelectedKegiatanDetail(null)}
+                            >
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
 
             {toastMessage && (
                 <div

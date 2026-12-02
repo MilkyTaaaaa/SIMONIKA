@@ -35,26 +35,30 @@ export const computeLurahFeedbackProgress = (realisasiRaw, targetRaw) => {
 export const feedbackService = {
   async getLurahFeedbackProgress(params = {}) {
     const bulan = params.bulan || todayIso().slice(0, 7);
-    const [me, tukin, fb] = await Promise.all([
-      params.meRes !== undefined ? Promise.resolve(params.meRes) : request(ENDPOINTS.auth.me).catch(() => null),
+    const [pengaturan, tukin, fb] = await Promise.all([
+      params.pengRes !== undefined ? Promise.resolve(params.pengRes) : request(ENDPOINTS.pengaturan).catch(() => null),
       params.tukinRes !== undefined ? Promise.resolve(params.tukinRes) : request(ENDPOINTS.tukin.preview, { params: { bulan } }).catch(() => null),
       params.fbRes !== undefined ? Promise.resolve(params.fbRes) : request(ENDPOINTS.feedback, { params: { bulan } }).catch(() => ({ jumlah_bulan_ini: 0, data: [] })),
     ]);
 
     const lurahRow = (tukin?.data ?? []).find((r) => r.role === 'lurah');
-    const meTarget = me?.role === 'lurah' && me?.target_kegiatan !== null && me?.target_kegiatan !== undefined
-      ? Number(me.target_kegiatan)
+    const configTarget = pengaturan?.min_feedback_lurah_per_bulan !== null && pengaturan?.min_feedback_lurah_per_bulan !== undefined
+      ? Number(pengaturan.min_feedback_lurah_per_bulan)
       : null;
-    const lurahRowTarget = lurahRow?.target_kegiatan !== null && lurahRow?.target_kegiatan !== undefined
-      ? Number(lurahRow.target_kegiatan)
+    const tukinSystemTarget = tukin?.target_minimal_feedback_lurah !== null && tukin?.target_minimal_feedback_lurah !== undefined
+      ? Number(tukin.target_minimal_feedback_lurah)
       : null;
-    const fallbackSystemTarget = Number(tukin?.target_minimal_feedback_lurah ?? lurahRow?.target_feedback_lurah ?? 0);
+    const lurahFeedbackTarget = lurahRow?.target_feedback_lurah !== null && lurahRow?.target_feedback_lurah !== undefined
+      ? Number(lurahRow.target_feedback_lurah)
+      : null;
 
-    const target = (meTarget !== null && meTarget > 0)
-      ? meTarget
-      : (lurahRowTarget !== null && lurahRowTarget > 0)
-        ? lurahRowTarget
-        : fallbackSystemTarget;
+    const target = (configTarget !== null && configTarget > 0)
+      ? configTarget
+      : (tukinSystemTarget !== null && tukinSystemTarget > 0)
+        ? tukinSystemTarget
+        : (lurahFeedbackTarget !== null && lurahFeedbackTarget > 0)
+          ? lurahFeedbackTarget
+          : 0;
 
     const rowsBulanIni = (fb?.data ?? []).filter((f) => !f.bulan || f.bulan === bulan);
     const realisasi = rowsBulanIni.length;

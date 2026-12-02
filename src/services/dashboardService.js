@@ -3,6 +3,7 @@ import { request } from './apiClient.js';
 import { presensiService } from './presensiService.js';
 import { feedbackService } from './feedbackService.js';
 import { kinerjaService } from './kinerjaService.js';
+import { parseKegiatanPayload } from './kegiatanService.js';
 import { todayIso } from '../utils/format.js';
 
 export const dashboardService = {
@@ -60,13 +61,12 @@ export const dashboardService = {
     }
 
     if (role === 'lurah') {
-      const [hariIniRes, todayPresensiRes, monRes, tukinRes, fbRes, meRes, pengRes] = await Promise.all([
+      const [hariIniRes, todayPresensiRes, monRes, tukinRes, fbRes, pengRes] = await Promise.all([
         request(ENDPOINTS.presensi.hariIni),
         request(ENDPOINTS.presensi.list, { params: { date_from: today, date_to: today, per_page: 100 } }).catch(() => ({ data: [] })),
         request(ENDPOINTS.monitoring, { params: { bulan } }),
         request(ENDPOINTS.tukin.preview, { params: { bulan } }).catch(() => null),
         request(ENDPOINTS.feedback, { params: { bulan } }).catch(() => ({ jumlah_bulan_ini: 0, data: [] })),
-        request(ENDPOINTS.auth.me).catch(() => null),
         request(ENDPOINTS.pengaturan).catch(() => null),
       ]);
 
@@ -88,7 +88,7 @@ export const dashboardService = {
       const lurahRow = (tukinRes?.data ?? []).find((r) => r.role === 'lurah');
       const feedbackProgress = await feedbackService.getLurahFeedbackProgress({
         bulan,
-        meRes,
+        pengRes,
         tukinRes,
         fbRes,
       });
@@ -139,16 +139,24 @@ export const dashboardService = {
 
     const agendaList = (lapRes?.data ?? []).map((k) => {
       const d = k.date ? new Date(`${k.date}T00:00:00`) : new Date();
-      const rawText = String(k.realisasi_kegiatan || '').trim();
-      const tagMatch = rawText.match(/^\[(Rencana Bulanan|Laporan Harian|Rencana Harian|Kegiatan Tambahan|Kegiatan Malam[^\]]*)\]\s*/i);
-      const label = tagMatch ? tagMatch[1] : (k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Laporan Harian'));
-      const cleanTitle = tagMatch ? (rawText.slice(tagMatch[0].length).trim() || rawText) : rawText;
+      const defaultKat = k.kategori || (k.is_luar_jam_kerja ? 'Kegiatan Luar Jam Kerja' : 'Laporan Harian');
+      const parsed = parseKegiatanPayload(
+        k.realisasi_kegiatan || k.nama,
+        defaultKat,
+        k.judul_kegiatan || k.judul || null,
+        k.deskripsi || null
+      );
+      const hasSeparateDesc = parsed.deskripsi && parsed.deskripsi.trim() !== parsed.judul.trim();
       return {
         id: k.id,
         day: String(d.getDate()).padStart(2, '0'),
         month: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(d),
-        title: cleanTitle,
-        desc: label,
+        tanggalLengkap: new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(d),
+        title: parsed.judul || 'Tanpa Judul',
+        kategori: parsed.kategori,
+        deskripsi: parsed.deskripsi || parsed.judul || '—',
+        desc: hasSeparateDesc ? parsed.deskripsi : parsed.kategori,
+        status: k.status || 'terkirim',
       };
     });
 

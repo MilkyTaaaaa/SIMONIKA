@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../../components/DashboardLayout";
 import { useAuth } from "../../context/AuthContext";
@@ -5,7 +7,7 @@ import { useClock } from "../../hooks/useClock";
 import { useAsync } from "../../hooks/useAsync";
 import { dashboardService } from "../../services/dashboardService";
 import { LoadingState, ErrorState, EmptyState } from "../../components/ui/States";
-import { Clock, Bell, Plus, Check } from "lucide-react";
+import { Clock, Bell, Plus, Check, X } from "lucide-react";
 import "./dashboardpamong.css";
 
 function DashboardPamong() {
@@ -13,6 +15,7 @@ function DashboardPamong() {
     const { time, date } = useClock();
     const navigate = useNavigate();
     const { data, loading, error, reload } = useAsync(() => dashboardService.getDashboard(user?.role || 'pamong'), [user?.role]);
+    const [selectedAgenda, setSelectedAgenda] = useState(null);
 
     const pamongName = user?.name || "-";
     const presensi = data?.presensiHariIni;
@@ -220,8 +223,22 @@ function DashboardPamong() {
                                                     <span className="pamong-date-month">{item.month}</span>
                                                 </div>
                                                 <div className="pamong-agenda-info">
-                                                    <h3 className="pamong-agenda-name">{item.title}</h3>
-                                                    <p className="pamong-agenda-desc">{item.desc}</p>
+                                                    <h3 className="pamong-agenda-name" title={item.title}>{item.title}</h3>
+                                                    {item.desc && item.desc !== item.kategori && (
+                                                        <p className="pamong-agenda-desc">{item.desc}</p>
+                                                    )}
+                                                    <div className="pamong-agenda-footer">
+                                                        {item.kategori && (
+                                                            <span className="pamong-agenda-category">{item.kategori}</span>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            className="pamong-agenda-more-btn"
+                                                            onClick={() => setSelectedAgenda(item)}
+                                                        >
+                                                            Lihat Selengkapnya
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         ))
@@ -292,6 +309,63 @@ function DashboardPamong() {
                     </>
                 )}
             </div>
+
+            {selectedAgenda && typeof document !== 'undefined' && createPortal(
+                <div
+                    className="pamong-modal-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Detail Agenda Kegiatan"
+                    onClick={() => setSelectedAgenda(null)}
+                >
+                    <div className="pamong-modal-dialog" onClick={(e) => e.stopPropagation()}>
+                        <div className="pamong-modal-header">
+                            <div style={{ minWidth: 0 }}>
+                                <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#008eaa' }}>
+                                    Detail Agenda Kegiatan
+                                </p>
+                                <h3 className="pamong-modal-title">{selectedAgenda.title}</h3>
+                            </div>
+                            <button
+                                type="button"
+                                className="pamong-modal-close"
+                                onClick={() => setSelectedAgenda(null)}
+                                aria-label="Tutup detail agenda"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="pamong-modal-body">
+                            <div className="pamong-modal-meta">
+                                <span className="pamong-agenda-category">
+                                    {selectedAgenda.tanggalLengkap || `${selectedAgenda.day} ${selectedAgenda.month}`}
+                                </span>
+                                {selectedAgenda.kategori && (
+                                    <span className="pamong-agenda-category">{selectedAgenda.kategori}</span>
+                                )}
+                            </div>
+                            <div>
+                                <p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
+                                    Deskripsi / Realisasi Kegiatan
+                                </p>
+                                <p className="pamong-modal-desc">
+                                    {selectedAgenda.deskripsi || selectedAgenda.title || '—'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="pamong-modal-footer">
+                            <button
+                                type="button"
+                                className="pamong-btn-teal"
+                                onClick={() => setSelectedAgenda(null)}
+                            >
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </DashboardLayout>
     );
 }

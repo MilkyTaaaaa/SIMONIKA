@@ -66,7 +66,7 @@ export default function DataMasterPage() {
             <Search size={15} aria-hidden="true" />
             <input id="dm-search" placeholder="Cari nama atau jabatan..." value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => setForm({ item: null })}><Plus size={16} aria-hidden="true" /> Tambah Pamong</button>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => setForm({ item: null })}><Plus size={16} aria-hidden="true" /> Tambah Aparatur</button>
         </div>
 
         {list.loading && <LoadingState />}

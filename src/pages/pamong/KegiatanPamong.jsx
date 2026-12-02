@@ -294,7 +294,7 @@ function KegiatanPamong() {
                                 }}
                             >
                                 <Plus size={18} />
-                                <span>Tambah Kegiatan</span>
+                                <span>Tambah/Edit Kegiatan</span>
                             </button>
                         </div>
 
@@ -386,7 +386,7 @@ function KegiatanPamong() {
                                     </div>
 
                                     {activities.length === 0 ? (
-                                        <EmptyState title="Belum ada kegiatan yang tersedia" message="Klik tombol + Tambah Kegiatan untuk mencatat kegiatan pertama Anda." />
+                                        <EmptyState title="Belum ada kegiatan yang tersedia" message="Klik tombol + Tambah/Edit Kegiatan untuk mencatat kegiatan pertama Anda." />
                                     ) : (
                                         <>
                                             <div className="table-responsive">
