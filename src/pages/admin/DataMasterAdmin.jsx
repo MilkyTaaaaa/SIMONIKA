@@ -223,7 +223,7 @@ function DataMasterAdmin() {
                     nip: formData.nip.trim(),
                     wilayah: formData.wilayah.trim(),
                     role: roleLower,
-                    targetKegiatan: roleLower === 'pamong' ? (Number(formData.target) || 0) : undefined,
+                    targetKegiatan: Number(formData.target) || 0,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
                     jabatanId: resolvedJabatanId,
@@ -240,7 +240,7 @@ function DataMasterAdmin() {
                     jabatan: roleLower === 'pamong' ? formData.jabatan : undefined,
                     jabatanId: resolvedJabatanId,
                     wilayah: formData.wilayah.trim(),
-                    targetKegiatan: roleLower === 'pamong' ? (Number(formData.target) || 0) : undefined,
+                    targetKegiatan: Number(formData.target) || 0,
                     paguTukin: parseInt(String(formData.pagu).replace(/[^0-9]/g, '')) || 0,
                 });
                 showToast('Data Aparatur Ditambahkan', `Akun aparatur ${formData.nama.trim()} berhasil ditambahkan.`);
@@ -376,11 +376,8 @@ function DataMasterAdmin() {
                                                         {item.username}
                                                     </span>
                                                 </td>
-                                                <td
-                                                    style={{ fontWeight: 600, color: item.role === 'pamong' ? '#0f172a' : '#64748b' }}
-                                                    title={item.role === 'lurah' ? 'Target minimal feedback Lurah diatur di Pengaturan Sistem' : undefined}
-                                                >
-                                                    {item.role === 'pamong' ? (item.targetKegiatan ?? 0) : '—'}
+                                                <td style={{ fontWeight: 600 }}>
+                                                    {item.targetKegiatan ?? 0}
                                                 </td>
                                                 <td style={{ fontWeight: 600, color: '#008eaa' }}>
                                                     {item.paguTukin ? `Rp ${Number(item.paguTukin).toLocaleString('id-ID')}` : '—'}
@@ -650,21 +647,17 @@ function DataMasterAdmin() {
                                                 <label className="admin-form-label">Target Kegiatan Bulanan (Laporan/Bulan)</label>
                                                 <input 
                                                     type="number" 
+                                                    min={0}
                                                     className="admin-form-input"
-                                                    value={formData.role === 'Pamong' ? formData.target : ''}
-                                                    placeholder={formData.role === 'Pamong' ? '0' : 'Diatur di Pengaturan Sistem'}
-                                                    disabled={formData.role !== 'Pamong'}
-                                                    style={formData.role !== 'Pamong' ? { backgroundColor: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' } : undefined}
-                                                    onChange={(e) => setFormData({ ...formData, target: parseInt(e.target.value) || 0 })}
+                                                    value={formData.target}
+                                                    onChange={(e) => setFormData({ ...formData, target: parseInt(e.target.value, 10) || 0 })}
                                                 />
                                                 <span className="admin-form-hint">
                                                     {formData.role === 'Lurah'
-                                                        ? 'Target minimal feedback Lurah diatur melalui Pengaturan Sistem (min_feedback_lurah_per_bulan), bukan target kegiatan individu.'
-                                                        : formData.role === 'Admin'
-                                                            ? 'Role Admin tidak memiliki target laporan kegiatan bulanan.'
-                                                            : jabatanList.length > 0
-                                                                ? `Master Jabatan: ${jabatanList.map((j) => `${j.nama_lokal || j.jabatan}: ${j.target}`).join(' | ')} kegiatan/bulan`
-                                                                : 'Target otomatis mengikuti Master Jabatan dan tetap dapat diedit manual.'}
+                                                        ? 'Target kegiatan bulanan aparatur. Target minimal feedback pembinaan Lurah diatur terpisah di Pengaturan TUKIN / Sistem (min_feedback_lurah_per_bulan).'
+                                                        : jabatanList.length > 0
+                                                            ? `Master Jabatan: ${jabatanList.map((j) => `${j.nama_lokal || j.jabatan}: ${j.target}`).join(' | ')} kegiatan/bulan`
+                                                            : 'Target otomatis mengikuti Master Jabatan dan tetap dapat diedit manual.'}
                                                 </span>
                                             </div>
                                             <div className="admin-form-group">

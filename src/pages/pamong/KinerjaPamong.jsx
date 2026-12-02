@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import './kinerjapamong.css';
 import { kinerjaService } from '../../services/kinerjaService';
+import { feedbackService } from '../../services/feedbackService';
 import { useAuth } from '../../context/AuthContext';
 import { todayIso } from '../../utils/format';
 import { LoadingState, EmptyState, ErrorState } from '../../components/ui/States';
@@ -20,6 +21,7 @@ function KinerjaPamong() {
     const [bulan, setBulan] = useState(nowIso);
     const [tahun, setTahun] = useState(currentYear);
     const [data, setData] = useState(null);
+    const [feedbackList, setFeedbackList] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -31,8 +33,12 @@ function KinerjaPamong() {
         setLoading(true);
         setError(null);
         try {
-            const res = await kinerjaService.getSaya({ bulan, tahun });
+            const [res, fbRes] = await Promise.all([
+                kinerjaService.getSaya({ bulan, tahun }),
+                feedbackService.listFeedback({ bulan }).catch(() => ({ data: [] })),
+            ]);
             setData(res);
+            setFeedbackList(fbRes?.data ?? []);
         } catch (err) {
             setError(err);
         } finally {
@@ -335,6 +341,50 @@ function KinerjaPamong() {
                                             ))}
                                         </tbody>
                                     </table>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Feedback & Arahan Pembinaan Lurah */}
+                        <div className="riwayat-table-card">
+                            <div className="riwayat-header-row">
+                                <div>
+                                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 4px 0' }}>Feedback &amp; Arahan Lurah</h3>
+                                    <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>Catatan pembinaan dari Lurah untuk periode {r?.periodeLabel || bulan}.</p>
+                                </div>
+                            </div>
+
+                            {feedbackList.length === 0 ? (
+                                <EmptyState title="Belum ada feedback pada periode ini" message="Catatan pembinaan dari Lurah akan tampil di sini." />
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    {feedbackList.map((fb) => (
+                                        <div
+                                            key={fb.id}
+                                            style={{
+                                                border: '1px solid #e2e8f0',
+                                                borderRadius: '12px',
+                                                padding: '14px 16px',
+                                                backgroundColor: '#f8fafc',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: '6px',
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '12px', color: '#64748b' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                    <strong style={{ color: '#0f172a' }}>{fb.author}</strong>
+                                                    <span style={{ padding: '2px 8px', borderRadius: '999px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: 600, fontSize: '11px' }}>
+                                                        {fb.jenis}
+                                                    </span>
+                                                </div>
+                                                <span>{fb.tanggal}</span>
+                                            </div>
+                                            <p style={{ margin: 0, fontSize: '13.5px', color: '#1e293b', lineHeight: 1.6, whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                                                {fb.catatan}
+                                            </p>
+                                        </div>
+                                    ))}
                                 </div>
                             )}
                         </div>

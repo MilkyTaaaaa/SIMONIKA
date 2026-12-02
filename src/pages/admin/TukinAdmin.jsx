@@ -17,6 +17,7 @@ function TukinAdmin() {
     const [modalOpen, setModalOpen] = useState(false);
     const [bobotPresensi, setBobotPresensi] = useState(30);
     const [bobotKinerja, setBobotKinerja] = useState(70);
+    const [minFeedbackLurah, setMinFeedbackLurah] = useState(5);
     const [tiers, setTiers] = useState([]);
     const [rows, setRows] = useState([]);
     const [periodeLabel, setPeriodeLabel] = useState('');
@@ -46,6 +47,7 @@ function TukinAdmin() {
             if (res?.konfigurasi) {
                 setBobotPresensi(res.konfigurasi.bobot_presensi ?? 30);
                 setBobotKinerja(res.konfigurasi.bobot_kinerja ?? 70);
+                setMinFeedbackLurah(res.konfigurasi.min_feedback_lurah_per_bulan ?? 5);
                 setTiers(res.konfigurasi.tukin_tiers ?? []);
             }
         } catch (err) {
@@ -81,16 +83,18 @@ function TukinAdmin() {
 
     const numPresensi = Number(bobotPresensi);
     const numKinerja = Number(bobotKinerja);
+    const numMinFeedback = Number(minFeedbackLurah);
     const totalBobot = numPresensi + numKinerja;
     const isBobotRangeValid = !Number.isNaN(numPresensi) && !Number.isNaN(numKinerja)
         && numPresensi >= 0 && numPresensi <= 100
         && numKinerja >= 0 && numKinerja <= 100
         && totalBobot === 100;
+    const isMinFeedbackValid = Number.isInteger(numMinFeedback) && numMinFeedback >= 1 && numMinFeedback <= 100;
     const invalidTierIndices = tiers
         .map((t, idx) => (Number.isNaN(Number(t.persen)) || Number(t.persen) < 0 || Number(t.persen) > 100 ? idx : -1))
         .filter((idx) => idx !== -1);
     const isTiersValid = invalidTierIndices.length === 0;
-    const isConfigValid = isBobotRangeValid && isTiersValid;
+    const isConfigValid = isBobotRangeValid && isMinFeedbackValid && isTiersValid;
 
     const handleSaveConfig = async (e) => {
         e.preventDefault();
@@ -103,6 +107,10 @@ function TukinAdmin() {
             showToast('Total bobot presensi dan kinerja harus 100% (masing-masing 0–100%).');
             return;
         }
+        if (!isMinFeedbackValid) {
+            showToast('Target minimal feedback Lurah harus bilangan bulat antara 1 hingga 100 catatan/bulan.');
+            return;
+        }
         if (!isTiersValid) {
             showToast('Persentase TUKIN pada setiap tier Section B harus berada di rentang 0–100%.');
             return;
@@ -112,9 +120,10 @@ function TukinAdmin() {
             await pengaturanService.updatePengaturan({
                 bobot_presensi: numPresensi,
                 bobot_kinerja: numKinerja,
+                min_feedback_lurah_per_bulan: numMinFeedback,
                 tukin_tiers: tiers.map((t) => ({ ...t, persen: Number(t.persen) })),
             });
-            showToast('Konfigurasi bobot dan aturan konversi TUKIN berhasil disimpan ke database.');
+            showToast('Konfigurasi bobot TUKIN & target minimal feedback Lurah berhasil disimpan ke database.');
             await loadData();
         } catch (err) {
             showToast(errorMessage(err));
@@ -258,9 +267,13 @@ function TukinAdmin() {
                                         <h4 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: '4px 0 0 0' }}>{bobotKinerja}%</h4>
                                     </div>
                                     <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
-                                        <span style={{ fontSize: '11px', color: '#64748b' }}>Skala Penilaian</span>
-                                        <h4 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: '4px 0 0 0' }}>0 - 100%</h4>
+                                        <span style={{ fontSize: '11px', color: '#64748b' }}>Min. Feedback Lurah</span>
+                                        <h4 style={{ fontSize: '18px', fontWeight: 700, color: '#008eaa', margin: '4px 0 0 0' }}>{minFeedbackLurah} / bln</h4>
                                     </div>
+                                </div>
+
+                                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 14px', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
+                                    <strong>Formula TUKIN Lurah:</strong> 30% Presensi + 65% Rata-rata Kinerja Pamong + 5% Keaktifan Feedback (target minimal <strong>{minFeedbackLurah} catatan/bulan</strong> pada Pengaturan Sistem).
                                 </div>
                             </div>
 
@@ -479,6 +492,36 @@ function TukinAdmin() {
                                                 <span>Total Bobot Komponen:</span>
                                             </span>
                                             <span>{totalBobot}% {totalBobot === 100 ? '(Valid)' : '(Harus 100%)'}</span>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '14px' }}>
+                                        <h4 style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', margin: '0 0 10px 0' }}>
+                                            TARGET MINIMAL FEEDBACK LURAH (PENGATURAN SISTEM)
+                                        </h4>
+                                        <div className="admin-form-group">
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
+                                                <span style={{ fontWeight: 600 }}>Target Minimal Feedback Pembinaan / Bulan</span>
+                                                <span style={{ color: '#64748b', fontSize: '11.5px' }}>Komponen 5% TUKIN Lurah</span>
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', maxWidth: '240px' }}>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={100}
+                                                    step={1}
+                                                    className="admin-form-input"
+                                                    style={!isMinFeedbackValid ? { borderColor: '#dc2626', backgroundColor: '#fef2f2' } : undefined}
+                                                    value={minFeedbackLurah}
+                                                    onChange={(e) => setMinFeedbackLurah(e.target.value)}
+                                                />
+                                                <span style={{ fontWeight: 600, color: '#64748b', whiteSpace: 'nowrap' }}>catatan / bulan</span>
+                                            </div>
+                                            <span className="admin-form-hint">
+                                                {isMinFeedbackValid
+                                                    ? 'Disimpan ke min_feedback_lurah_per_bulan (terpisah dari target_kegiatan pada Data Master).'
+                                                    : 'Nilai harus bilangan bulat antara 1 sampai 100 catatan per bulan.'}
+                                            </span>
                                         </div>
                                     </div>
 

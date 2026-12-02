@@ -32,7 +32,14 @@ function FeedbackLurah() {
     const [submitting, setSubmitting] = useState(false);
 
     const currentPeriode = todayIso().slice(0, 7);
-    const currentPeriodeLabel = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date());
+    const [selectedPeriode, setSelectedPeriode] = useState(currentPeriode);
+    const selectedPeriodeLabel = (() => {
+        const [y, m] = String(selectedPeriode || currentPeriode).split('-');
+        const d = new Date(Number(y), Number(m) - 1, 1);
+        return Number.isNaN(d.getTime())
+            ? selectedPeriode
+            : new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(d);
+    })();
 
     const [indivPeriode, setIndivPeriode] = useState(currentPeriode);
     const [indivPenerimaId, setIndivPenerimaId] = useState("");
@@ -47,9 +54,9 @@ function FeedbackLurah() {
         setError(null);
         try {
             const [usersRes, fbRes, progressRes] = await Promise.all([
-                kinerjaService.getRekap({ bulan: currentPeriode }),
-                feedbackService.listFeedback({ bulan: currentPeriode }),
-                feedbackService.getLurahFeedbackProgress({ bulan: currentPeriode }),
+                kinerjaService.getRekap({ bulan: selectedPeriode }),
+                feedbackService.listFeedback({ bulan: selectedPeriode }),
+                feedbackService.getLurahFeedbackProgress({ bulan: selectedPeriode }),
             ]);
             const pamongs = (usersRes?.data ?? []).map((u) => ({
                 id: u.userId,
@@ -67,7 +74,7 @@ function FeedbackLurah() {
         } finally {
             setLoading(false);
         }
-    }, [currentPeriode, indivPenerimaId]);
+    }, [selectedPeriode, indivPenerimaId]);
 
     useEffect(() => {
         loadData();
@@ -184,12 +191,29 @@ function FeedbackLurah() {
                 {!loading && !error && viewMode === "list" && (
                     <>
                         <div className="lurah-section-card">
-                            <div className="lurah-card-header">
+                            <div className="lurah-card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
                                 <div>
                                     <h2 className="lurah-card-title">Ringkasan feedback bulanan</h2>
                                     <p className="lurah-card-subtitle">
-                                        Periode {currentPeriodeLabel} berdasarkan target minimum feedback Lurah
+                                        Periode {selectedPeriodeLabel} berdasarkan target minimum feedback Lurah (Pengaturan Sistem)
                                     </p>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <label htmlFor="feedback-periode-filter" style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                                        Periode:
+                                    </label>
+                                    <input
+                                        id="feedback-periode-filter"
+                                        type="month"
+                                        className="lurah-form-input"
+                                        style={{ width: 'auto', padding: '6px 10px', fontSize: '12.5px' }}
+                                        value={selectedPeriode}
+                                        onChange={(e) => {
+                                            if (e.target.value) {
+                                                setSelectedPeriode(e.target.value);
+                                            }
+                                        }}
+                                    />
                                 </div>
                             </div>
 
@@ -218,14 +242,14 @@ function FeedbackLurah() {
                                             ? `kurang ${feedbackProgress.sisa} catatan untuk memenuhi target`
                                             : targetFeedback > 0
                                                 ? 'target minimum bulan ini terpenuhi'
-                                                : 'target minimum belum diatur di Data Master'}
+                                                : 'target minimum belum diatur di Pengaturan Sistem'}
                                     </span>
                                 </div>
                             </div>
 
                             <div style={{ marginTop: '14px' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '6px' }}>
-                                    <span style={{ color: '#475569' }}>Pemenuhan periode {currentPeriodeLabel}</span>
+                                    <span style={{ color: '#475569' }}>Pemenuhan periode {selectedPeriodeLabel}</span>
                                     <span style={{ fontWeight: 700, color: '#008eaa' }}>{progresPct}%</span>
                                 </div>
                                 <div style={{ width: '100%', height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>

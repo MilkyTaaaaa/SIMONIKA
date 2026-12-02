@@ -229,6 +229,12 @@ export const kinerjaService = {
 
     const bobotPresensi = Number(res?.konfigurasi?.bobot_presensi ?? pengaturan?.bobot_presensi ?? 30);
     const bobotKinerja = Number(res?.konfigurasi?.bobot_kinerja ?? pengaturan?.bobot_kinerja ?? 70);
+    const minFeedbackLurah = Number(
+      pengaturan?.min_feedback_lurah_per_bulan
+      ?? res?.target_minimal_feedback_lurah
+      ?? res?.konfigurasi?.min_feedback_lurah_per_bulan
+      ?? 5
+    );
     const tukinTiers = Array.isArray(res?.konfigurasi?.tukin_tiers) && res.konfigurasi.tukin_tiers.length > 0
       ? res.konfigurasi.tukin_tiers
       : (Array.isArray(pengaturan?.tukin_tiers) && pengaturan.tukin_tiers.length > 0
@@ -258,6 +264,7 @@ export const kinerjaService = {
       konfigurasi: {
         bobot_presensi: bobotPresensi,
         bobot_kinerja: bobotKinerja,
+        min_feedback_lurah_per_bulan: minFeedbackLurah,
         tukin_tiers: tukinTiers,
       },
       data: rows,
