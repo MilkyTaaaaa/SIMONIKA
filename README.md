@@ -1,58 +1,204 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SIMONIKA
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Sistem Monitoring Kinerja Aparatur Pemerintah Kalurahan Hargomulyo**
 
-## About Laravel
+Aplikasi web untuk memantau presensi dan kinerja harian pamong serta lurah, lalu menghitung rekomendasi TUKIN secara otomatis. Dikembangkan sebagai proyek mata kuliah *Proyek Aplikasi Dasar* (D-IV Teknologi Rekayasa Perangkat Lunak, UGM).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Daftar Isi
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- [Fitur Utama](#fitur-utama)
+- [Peran Pengguna](#peran-pengguna)
+- [Tech Stack](#tech-stack)
+- [Aturan Bisnis](#aturan-bisnis)
+- [Instalasi Lokal](#instalasi-lokal)
+- [Struktur Proyek](#struktur-proyek)
+- [Status Pengembangan](#status-pengembangan)
+- [Di Luar Scope Semester Ini](#di-luar-scope-semester-ini)
+- [Tim](#tim)
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Fitur Utama
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Modul | Deskripsi |
+| --- | --- |
+| Autentikasi multi-peran | Login berdasarkan peran, dengan nomenklatur jabatan yang bisa disesuaikan per kalurahan |
+| Manajemen user & jabatan | Akun dibuat admin, lalu bisa diedit atau ditambah |
+| Pengaturan sistem | Target beban kerja minimal per jabatan (SOTK), pagu TUKIN, dan parameter lain yang diatur admin |
+| Presensi | Presensi datang dengan selfie dan geotag (validasi radius), tugas luar, izin/sakit, pulang awal, dan presensi pulang otomatis |
+| Laporan kinerja | Rencana kerja bulanan, realisasi harian (termasuk tugas malam 1x24 jam), dan upload bukti |
+| Transparansi | Pamong dapat melihat status presensi rekan |
+| Dashboard Lurah | Rekap kehadiran dan kinerja pamong, serta feedback kinerja ke satu atau banyak pamong |
+| Kalkulator TUKIN | Dihitung otomatis dari skor presensi dan pemenuhan beban kerja, disimpan permanen per bulan |
+| Ekspor laporan | Rekap capaian kerja dan rekomendasi nilai TUKIN ke `.xlsx` / `.csv` |
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+---
 
-## Agentic Development
+## Peran Pengguna
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+| Peran | Hak akses |
+| --- | --- |
+| **Admin** | Kelola user, jabatan, parameter sistem, koreksi manual saat tutup buku bulanan, ekspor laporan |
+| **Pamong / Dukuh** | Presensi, laporan kinerja harian, upload bukti, lihat status rekan |
+| **Lurah** | Dashboard rekap, feedback kinerja ke pamong, laporan intervensi bulanan (narasi bebas) |
+| **Kapanewon** | Akses read-only (dashboard ditunda) |
+
+---
+
+## Tech Stack
+
+- **Backend:** Laravel (PHP)
+- **Frontend:** React
+- **Database:** MySQL
+- **Arsitektur:** backend dan frontend dalam satu repo
+- **Deployment:** Docker (`Dockerfile`, `docker-entrypoint.sh`)
+- **Platform:** web app, diakses lewat browser (termasuk browser Android)
+
+---
+
+## Aturan Bisnis
+
+### Presensi
+
+- Radius presensi: **100 meter** dari titik kantor (validasi Haversine)
+- Jam kerja: Senin–Kamis `07.30–15.45` WIB, Jumat `07.30–15.30` WIB
+- Toleransi terlambat: **15 menit**
+- Presensi pulang: **otomatis** (tanpa aksi manual)
+- Tugas luar: cukup swafoto **atau** surat tugas
+- Izin/sakit: cukup keterangan teks, maksimal 5 hari/bulan tanpa potongan TUKIN
+- Deadline laporan tugas malam: H+1 pukul `07.30`
+- Lampiran bukti: JPG / PNG / PDF, maksimal 5 MB, tanpa video
+
+### Formula TUKIN
+
+| Peran | Komponen |
+| --- | --- |
+| Pamong & Dukuh | 30% presensi + 70% kinerja |
+| Lurah | 30% presensi + 65% rata-rata kinerja seluruh pamong + 5% keaktifan feedback |
+
+Keaktifan feedback Lurah bernilai 100% jika minimal 5 feedback/bulan (ambang bisa diatur admin).
+
+### Skema pencairan
+
+| Skor | Persentase cair |
+| --- | --- |
+| ≥ 90% | 100% |
+| 81–90% | 90% |
+| 70–80% | 80% |
+| 61–70% | 40% |
+| 0–60% | 10% |
+
+Pemotongan karena tidak lapor dihitung proporsional. Pagu nominal TUKIN per pegawai diatur admin.
+
+---
+
+## Instalasi Lokal
+
+### Prasyarat
+
+- PHP dan Composer
+- Node.js dan npm
+- MySQL (mis. lewat Laragon)
+
+### Langkah
 
 ```bash
-composer require laravel/boost --dev
+# 1. Clone repo
+git clone https://github.com/MilkyTaaaaa/SIMONIKA.git
+cd SIMONIKA
 
-php artisan boost:install
+# 2. Install dependensi
+composer install
+npm install
+
+# 3. Siapkan environment
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Atur koneksi database di `.env`:
 
-## Contributing
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=pad-simonika
+DB_USERNAME=root
+DB_PASSWORD=
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Lanjutkan:
 
-## Code of Conduct
+```bash
+# 4. Migrasi database
+php artisan migrate
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+# 5. Link storage
+php artisan storage:link
 
-## Security Vulnerabilities
+# 6. Jalankan aplikasi
+php artisan serve
+npm run dev
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### Scheduler (presensi pulang otomatis)
 
-## License
+Untuk development lokal:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+php artisan schedule:work
+```
+
+Untuk server, daftarkan cron berikut:
+
+```cron
+* * * * * cd /path/to/SIMONIKA && php artisan schedule:run >> /dev/null 2>&1
+```
+
+---
+
+## Status Pengembangan
+
+Mengikuti Development Phase (DP) pada timeline resmi tim.
+
+- [x] DP-01 — Autentikasi
+- [x] DP-02 — Manajemen user & jabatan
+- [x] DP-03 — Pengaturan sistem
+- [x] DP-04 — Presensi (datang, tugas luar, izin, pulang awal)
+- [ ] DP-04 — Presensi pulang otomatis (scheduler)
+- [ ] DP-05 s/d DP-10 — Laporan kinerja, dashboard, feedback, kalkulator TUKIN
+- [ ] DP-13 — Ekspor laporan `.xlsx` dan staging deployment
+
+---
+
+## Di Luar Scope Semester Ini
+
+Disepakati bersama klien untuk ditunda:
+
+- Analisis AI kesesuaian SOTK
+- Mode offline
+- Dashboard Bamuskal (DP-11)
+- Dashboard Kapanewon (DP-12)
+
+---
+
+## Tim
+
+Kelompok 7, Proyek Aplikasi Dasar:
+
+| Peran | Keterangan |
+| --- | --- |
+| Project Manager | 1 orang |
+| UI/UX | 1 orang |
+| Frontend Developer | 1 orang |
+| Backend Developer | 1 orang |
+
+**Klien / narasumber:** Pak Amin Nugroho, Kalurahan Hargomulyo
+
+---
+
+## Lisensi
+
+Proyek akademik, dikembangkan untuk keperluan perkuliahan dan Kalurahan Hargomulyo.
