@@ -76,7 +76,7 @@ function Login() {
                         <h1 className="login-hero-title">Masuk ke Portal SIMONIKA</h1>
 
                         <p className="login-hero-desc">
-                            Sistem Informasi Monitoring Kinerja dan Akuntabilitas Pamong Terpadu. Masuk untuk melakukan presensi pintar berbasis geofencing balai, mengisi agenda kerja, dan laporan harian kinerja.
+                            Sistem Monitoring Kinerja Aparatur Kalurahan Hargomulyo. Masuk untuk melakukan presensi pintar berbasis geofencing balai, mengisi agenda kerja, dan laporan harian kinerja.
                         </p>
 
                         <div className="login-features-list">
@@ -229,16 +229,16 @@ function Login() {
                                     </div>
                                 </div>
 
-                                <a 
-                                    href="tel:+62123456789" 
+                                <a
+                                    href="tel:085875900659"
                                     className="login-support-btn"
                                     onClick={(e) => {
                                         e.preventDefault();
-                                        alert('Layanan Bantuan Pamong: Hubungi WhatsApp / Telp 0812-3456-7890.');
+                                        alert('Layanan Bantuan Pamong: Hubungi WhatsApp / Telp 085875900659.');
                                     }}
                                 >
                                     <MessageSquare size={14} />
-                                    <span>+62 123 – 456 – 789</span>
+                                    <span>085875900659</span>
                                 </a>
                             </div>
                         </div>

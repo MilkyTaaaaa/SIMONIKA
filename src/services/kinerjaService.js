@@ -39,13 +39,16 @@ export const kinerjaService = {
       ?? me?.jabatan?.beban_kerja_minimal_bulanan
       ?? 0
     );
-    const realisasi = myTukin?.realisasi_kegiatan !== undefined && myTukin?.realisasi_kegiatan !== null
+    const realisasiLive = validLaporan.length;
+    const realisasiTukin = myTukin?.realisasi_kegiatan !== undefined && myTukin?.realisasi_kegiatan !== null
       ? Number(myTukin.realisasi_kegiatan)
-      : validLaporan.length;
+      : realisasiLive;
+    const realisasi = realisasiTukin;
     const presensiPersen = Number(myTukin?.persentase_presensi ?? pRow.persentase_kehadiran ?? 0);
+    const kinerjaPersenLive = target > 0 ? Math.min(100, Math.round((realisasiLive / target) * 100)) : 0;
     const kinerjaPersen = myTukin?.persentase_kinerja !== undefined && myTukin?.persentase_kinerja !== null
       ? Number(myTukin.persentase_kinerja)
-      : (target > 0 ? Math.min(100, Math.round((realisasi / target) * 100)) : 0);
+      : kinerjaPersenLive;
 
     // Resolve dynamic bobot: prefer pengaturan / tukinRes.konfigurasi; if unavailable (403), infer from backend skor_akhir when possible
     let bobotPresensi = tukinRes?.konfigurasi?.bobot_presensi ?? pengRes?.bobot_presensi ?? null;
@@ -88,6 +91,8 @@ export const kinerjaService = {
         : null);
 
     const isLocked = tukinRes?.status === 'final_terkunci' || Boolean(tukinRes?.is_locked);
+    const lockedAt = myTukin?.locked_at || null;
+    const isSnapshotOutdated = Boolean(isLocked && myTukin && realisasiTukin !== realisasiLive);
 
     const ringkasan = {
       userId: me?.id,
@@ -103,7 +108,10 @@ export const kinerjaService = {
       presensiPersen,
       target,
       realisasi,
+      realisasiLive,
+      realisasiTukin,
       kinerjaPersen,
+      kinerjaPersenLive,
       bobotPresensi: effectiveBobotPresensi,
       bobotKinerja: effectiveBobotKinerja,
       kontribusiPresensi,
@@ -113,6 +121,8 @@ export const kinerjaService = {
       paguTukin: myTukin?.pagu_tukin ?? me?.pagu_tukin ?? null,
       nominalTukin: myTukin?.nominal_tukin ?? null,
       isLocked,
+      lockedAt,
+      isSnapshotOutdated,
       statusPenguncian: isLocked ? 'Terkunci (Final)' : 'Estimasi (Belum Dikunci)',
       kategori: skor !== null
         ? (skor >= 90 ? 'Maksimal' : skor >= 81 ? 'Baik Sekali' : skor >= 70 ? 'Standar' : skor >= 61 ? 'Cukup' : 'Evaluasi')
@@ -214,10 +224,30 @@ export const kinerjaService = {
 
   async getTukin(params = {}) {
     const bulan = params.bulan || todayIso().slice(0, 7);
-    const [res, pengaturan] = await Promise.all([
+    const [res, pengaturan, lockedRes] = await Promise.all([
       request(ENDPOINTS.tukin.preview, { params: { bulan } }),
       request(ENDPOINTS.pengaturan).catch(() => null),
+      request(ENDPOINTS.tukin.index, { params: { bulan } }).catch(() => null),
     ]);
+
+    const lockedRows = Array.isArray(lockedRes?.data) ? lockedRes.data : [];
+    const lockedMap = new Map(lockedRows.map((r) => [Number(r.user_id), r]));
+    const lockedAt = lockedRows.find((r) => r.locked_at)?.locked_at || null;
+    const isLocked = Boolean(res?.is_locked || lockedRes?.status === 'final_terkunci');
+    const hasLockedSnapshotData = lockedRows.length > 0;
+    const hasStaleSnapshot = Boolean(
+      isLocked && hasLockedSnapshotData && (res?.data ?? []).some((liveRow) => {
+        const snap = lockedMap.get(Number(liveRow.user_id));
+        if (!snap) return true;
+        if (Number(snap.realisasi_kegiatan ?? 0) !== Number(liveRow.realisasi_kegiatan ?? 0)) return true;
+        if (Number(snap.jumlah_hadir ?? 0) !== Number(liveRow.jumlah_hadir ?? 0)) return true;
+        const hasFeedbackField = snap.jumlah_feedback_lurah !== undefined || liveRow.jumlah_feedback_lurah !== undefined;
+        if (hasFeedbackField && Number(snap.jumlah_feedback_lurah ?? 0) !== Number(liveRow.jumlah_feedback_lurah ?? 0)) {
+          return true;
+        }
+        return false;
+      })
+    );
 
     const defaultTiers = [
       { min: 90, max: 100, persen: 100, kategori: 'Maksimal' },
@@ -260,7 +290,9 @@ export const kinerjaService = {
     return {
       periode: res?.bulan || bulan,
       periodeLabel: monthLabelId(res?.bulan || bulan),
-      isLocked: Boolean(res?.is_locked),
+      isLocked,
+      lockedAt,
+      hasStaleSnapshot,
       konfigurasi: {
         bobot_presensi: bobotPresensi,
         bobot_kinerja: bobotKinerja,

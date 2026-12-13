@@ -112,24 +112,114 @@ function KegiatanPamong() {
     }, [loadData]);
 
     const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'pdf', 'docx'];
+    const CONVERTIBLE_IMAGE_EXTS = ['webp', 'jfif'];
+    const ALLOWED_MIME_TYPES = [
+        'image/jpeg',
+        'image/jpg',
+        'image/png',
+        'image/webp',
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ];
     const MAX_FILE_BYTES = 5 * 1024 * 1024;
+    const IMAGE_COMPRESS_THRESHOLD = 1.8 * 1024 * 1024;
 
-    const handleFileUpload = (e) => {
+    const convertImageToJpeg = (file) => new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            try {
+                const maxDim = 1920;
+                let { width, height } = img;
+                if (width > maxDim || height > maxDim) {
+                    const ratio = Math.min(maxDim / width, maxDim / height);
+                    width = Math.max(1, Math.round(width * ratio));
+                    height = Math.max(1, Math.round(height * ratio));
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(img, 0, 0, width, height);
+                canvas.toBlob((blob) => {
+                    URL.revokeObjectURL(objectUrl);
+                    if (!blob) {
+                        reject(new Error('Gagal memproses gambar dari galeri.'));
+                        return;
+                    }
+                    const baseName = String(file.name || 'bukti')
+                        .replace(/\.[^/.]+$/, '')
+                        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+                        .slice(0, 50) || 'bukti';
+                    const normalizedFile = new File([blob], `${baseName}.jpg`, {
+                        type: 'image/jpeg',
+                        lastModified: Date.now(),
+                    });
+                    resolve(normalizedFile);
+                }, 'image/jpeg', 0.85);
+            } catch (err) {
+                URL.revokeObjectURL(objectUrl);
+                reject(err);
+            }
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('Format gambar tidak dapat dibaca oleh peramban. Simpan ulang sebagai JPG atau PNG.'));
+        };
+        img.src = objectUrl;
+    });
+
+    const handleFileUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const ext = (file.name.split('.').pop() || '').toLowerCase();
-        if (!ALLOWED_EXTS.includes(ext)) {
+
+        const mime = String(file.type || '').toLowerCase();
+        if (mime.startsWith('video/')) {
+            showToast('Format Video Tidak Didukung', 'Unggah bukti berformat JPG, PNG, PDF, atau DOCX (tanpa video).', 'error');
+            e.target.value = '';
+            return;
+        }
+
+        const hasDot = file.name.includes('.');
+        const ext = hasDot ? (file.name.split('.').pop() || '').toLowerCase() : '';
+        const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', ...CONVERTIBLE_IMAGE_EXTS].includes(ext);
+        const isAllowedDoc = ['pdf', 'docx'].includes(ext)
+            || mime === 'application/pdf'
+            || mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+        if (!isImage && !isAllowedDoc && !ALLOWED_EXTS.includes(ext) && !ALLOWED_MIME_TYPES.includes(mime)) {
             showToast('Format File Tidak Didukung', 'Gunakan berkas berformat JPG, PNG, PDF, atau DOCX.', 'error');
             e.target.value = '';
             return;
         }
-        if (file.size > MAX_FILE_BYTES) {
+
+        let finalFile = file;
+        const needsImageNormalization = isImage && (
+            !['jpg', 'jpeg', 'png'].includes(ext)
+            || !['image/jpeg', 'image/png'].includes(mime)
+            || file.size > IMAGE_COMPRESS_THRESHOLD
+        );
+
+        if (needsImageNormalization) {
+            try {
+                finalFile = await convertImageToJpeg(file);
+            } catch (err) {
+                showToast('Gagal Memproses Gambar', err?.message || 'Gunakan gambar berformat JPG atau PNG maksimal 5 MB.', 'error');
+                e.target.value = '';
+                return;
+            }
+        }
+
+        if (finalFile.size > MAX_FILE_BYTES) {
             showToast('Ukuran File Terlalu Besar', 'Ukuran bukti dokumentasi maksimal 5 MB.', 'error');
             e.target.value = '';
             return;
         }
-        setUploadedFile(file);
-        setUploadedFileName(file.name);
+
+        setUploadedFile(finalFile);
+        setUploadedFileName(finalFile.name);
     };
 
     const resetForm = () => {
@@ -236,7 +326,7 @@ function KegiatanPamong() {
     };
 
     const totalTercatat = activities.length;
-    const realisasiSelesai = activities.filter(a => a.status === 'terkirim').length;
+    const realisasiSelesai = activities.filter(a => a.status === 'terkirim' && a.verifikasi !== 'ditolak').length;
     const sedangBerjalan = activities.filter(a => a.status === 'draft').length;
     const targetBulanan = ringkasan?.target ?? 0;
     const progressPercent = targetBulanan > 0 ? Math.min(100, Math.round((realisasiSelesai / targetBulanan) * 100)) : 0;
@@ -551,7 +641,7 @@ function KegiatanPamong() {
                                         type="file"
                                         ref={fileInputRef}
                                         style={{ display: 'none' }}
-                                        accept=".jpg,.jpeg,.png,.pdf,.docx"
+                                        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.pdf,.docx"
                                         onChange={handleFileUpload}
                                     />
 
@@ -671,9 +761,21 @@ function KegiatanPamong() {
                                                     {item.isMalam ? (
                                                         <Camera size={14} color="#008eaa" />
                                                     ) : (
-                                                        <CheckCircle2 size={14} color="#15803d" />
+                                                        <CheckCircle2 size={14} color={item.buktiUrl ? '#15803d' : '#94a3b8'} />
                                                     )}
-                                                    <span>Bukti terlampir: {item.bukti}</span>
+                                                    {item.buktiUrl ? (
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                            <span>Bukti terlampir:</span>
+                                                            <AuthenticatedBuktiButton
+                                                                url={item.buktiUrl}
+                                                                label={item.buktiNama || 'Lihat Bukti'}
+                                                                title={`Bukti Kegiatan - ${item.judul || item.nama}`}
+                                                                style={{ fontWeight: 600 }}
+                                                            />
+                                                        </span>
+                                                    ) : (
+                                                        <span style={{ color: '#64748b' }}>Belum ada bukti terlampir</span>
+                                                    )}
                                                 </div>
 
                                                 <div className="activity-card-footer">

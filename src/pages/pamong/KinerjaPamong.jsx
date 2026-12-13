@@ -115,6 +115,11 @@ function KinerjaPamong() {
 
                 {!loading && !error && data && (
                     <>
+                        {r?.isSnapshotOutdated && (
+                            <div style={{ padding: '12px 16px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '12.5px', lineHeight: 1.5 }}>
+                                <strong>Perhatian — Snapshot TUKIN Terkunci Sebelum Laporan Terbaru:</strong> TUKIN periode <strong>{r.periodeLabel}</strong> sudah dikunci lebih awal dengan realisasi <strong>{r.realisasiTukin} kegiatan</strong>, sedangkan laporan terkirim aktual Anda saat ini berjumlah <strong>{r.realisasiLive} kegiatan</strong>. Minta Admin membuka kunci (<em>Unlock</em>) pada menu TUKIN agar realisasi terbaru masuk ke perhitungan dan PDF Rekomendasi TUKIN.
+                            </div>
+                        )}
                         {/* 3 Summary Cards */}
                         <div className="kinerja-top-grid">
                             <div className="kinerja-summary-card">

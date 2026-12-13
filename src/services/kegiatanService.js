@@ -9,17 +9,24 @@ const formatTanggalId = (iso) => {
 };
 
 const toForm = (p) => {
-  if (p?.bukti instanceof File) {
+  if (p?.bukti instanceof Blob) {
     const fd = new FormData();
     Object.entries(p).forEach(([k, v]) => {
       if (v === undefined || v === null || v === '') return;
-      if (k === 'is_luar_jam_kerja') fd.append(k, (v === true || v === 1 || v === '1' || v === 'true') ? '1' : '0');
-      else fd.append(k, v);
+      if (k === 'is_luar_jam_kerja') {
+        fd.append(k, (v === true || v === 1 || v === '1' || v === 'true') ? '1' : '0');
+      } else if (v instanceof Blob) {
+        const fallbackExt = v.type === 'application/pdf' ? 'pdf' : v.type === 'image/png' ? 'png' : 'jpg';
+        const filename = (v instanceof File && v.name) ? v.name : `bukti-${Date.now()}.${fallbackExt}`;
+        fd.append(k, v, filename);
+      } else {
+        fd.append(k, String(v));
+      }
     });
     return fd;
   }
   const clean = { ...p };
-  if (!(clean.bukti instanceof File)) delete clean.bukti;
+  if (!(clean.bukti instanceof Blob)) delete clean.bukti;
   return clean;
 };
 

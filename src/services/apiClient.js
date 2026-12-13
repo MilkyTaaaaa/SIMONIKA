@@ -81,6 +81,16 @@ function buildApiUrl(pathOrUrl, params) {
   return url;
 }
 
+function extractApiErrorMessage(status, data) {
+  if (status < 500 && data?.errors && typeof data.errors === 'object') {
+    for (const val of Object.values(data.errors)) {
+      const first = Array.isArray(val) ? val[0] : val;
+      if (typeof first === 'string' && first.trim()) return first.trim();
+    }
+  }
+  return (status < 500 && data?.message) || DEFAULT_MESSAGES[status] || DEFAULT_MESSAGES[500];
+}
+
 async function parseErrorResponse(res) {
   let data = null;
   try {
@@ -89,7 +99,7 @@ async function parseErrorResponse(res) {
     /* respons bukan JSON */
   }
   if (res.status === 401 && unauthorizedHandler) unauthorizedHandler();
-  const msg = (res.status < 500 && data?.message) || DEFAULT_MESSAGES[res.status] || DEFAULT_MESSAGES[500];
+  const msg = extractApiErrorMessage(res.status, data);
   return new ApiError(res.status, msg, data);
 }
 
@@ -133,7 +143,7 @@ export async function request(path, { method = 'GET', body, params, signal } = {
   if (!res.ok) {
     if (res.status === 401 && unauthorizedHandler) unauthorizedHandler();
     // Pesan dari backend dipakai bila ada, KECUALI 5xx (bisa memuat detail SQL/debug): pakai pesan umum.
-    const msg = (res.status < 500 && data?.message) || DEFAULT_MESSAGES[res.status] || DEFAULT_MESSAGES[500];
+    const msg = extractApiErrorMessage(res.status, data);
     throw new ApiError(res.status, msg, data);
   }
   return data;

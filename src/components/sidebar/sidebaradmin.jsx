@@ -183,14 +183,14 @@ function SidebarAdmin() {
                                     </p>
                 
                                     <p className="contact-address">
-                                        Jl. Kokap - Hargorejo KM 2, Kokap,
+                                        Pripih, Hargomulyo, Kokap,
                                         <br />
-                                        Kulon Progo, DIY 55653
+                                        Kulon Progo
                                     </p>
                 
                                     <hr />
                 
-                                    <p><img src={callicon} alt="" /> &nbsp; 0812-3456-7890</p>
+                                    <p><img src={callicon} alt="" /> &nbsp; 085875900659</p>
                 
                                     <p><img src={mailicon} alt="" /> &nbsp; hargomulyo@kulonprogokab.go.id</p>
                                 </div>

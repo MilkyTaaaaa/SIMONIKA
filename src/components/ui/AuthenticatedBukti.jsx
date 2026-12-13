@@ -155,8 +155,9 @@ export function AuthenticatedBuktiPreview({
 
     if (!state.objectUrl) return null;
 
-    const isImage = state.mimeType.startsWith('image/');
-    const isPdf = state.mimeType === 'application/pdf';
+    const lowerName = String(state.filename || '').toLowerCase();
+    const isImage = state.mimeType.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/.test(lowerName);
+    const isPdf = state.mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', ...containerStyle }}>
@@ -166,7 +167,7 @@ export function AuthenticatedBuktiPreview({
                     alt={alt}
                     style={{
                         width: '100%',
-                        maxHeight: '320px',
+                        maxHeight: '360px',
                         objectFit: 'contain',
                         borderRadius: '10px',
                         border: '1px solid #e2e8f0',
@@ -174,6 +175,20 @@ export function AuthenticatedBuktiPreview({
                         ...imageStyle,
                     }}
                 />
+            ) : isPdf ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <iframe
+                        src={state.objectUrl}
+                        title={alt}
+                        style={{
+                            width: '100%',
+                            height: '380px',
+                            borderRadius: '10px',
+                            border: '1px solid #e2e8f0',
+                            backgroundColor: '#f8fafc',
+                        }}
+                    />
+                </div>
             ) : (
                 <div
                     style={{
@@ -260,6 +275,15 @@ export function AuthenticatedBuktiButton({
         setOpen(false);
     }, []);
 
+    useEffect(() => {
+        if (!open) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [open]);
+
     if (!url) return null;
 
     return (
@@ -292,33 +316,101 @@ export function AuthenticatedBuktiButton({
             {open && createPortal(
                 <div
                     className="admin-modal-overlay"
-                    style={{ zIndex: 10000 }}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={title}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px',
+                        zIndex: 10000,
+                    }}
                     onClick={handleClose}
                 >
                     <div
                         className="admin-modal-dialog"
-                        style={{ maxWidth: '560px' }}
+                        style={{
+                            width: '100%',
+                            maxWidth: '580px',
+                            maxHeight: '90vh',
+                            backgroundColor: '#ffffff',
+                            borderRadius: '14px',
+                            boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            overflow: 'hidden',
+                        }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="admin-modal-header">
-                            <h2 className="admin-modal-title">{title}</h2>
+                        <div
+                            className="admin-modal-header"
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '12px',
+                                padding: '16px 20px',
+                                borderBottom: '1px solid #e2e8f0',
+                            }}
+                        >
+                            <h2
+                                className="admin-modal-title"
+                                style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}
+                            >
+                                {title}
+                            </h2>
                             <button
                                 type="button"
                                 className="admin-modal-close"
                                 onClick={handleClose}
                                 aria-label="Tutup preview"
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    background: 'none',
+                                    border: 'none',
+                                    color: '#64748b',
+                                    cursor: 'pointer',
+                                    padding: '4px',
+                                }}
                             >
                                 <X size={20} />
                             </button>
                         </div>
-                        <div className="admin-modal-body">
+                        <div
+                            className="admin-modal-body"
+                            style={{ padding: '16px 20px', overflowY: 'auto' }}
+                        >
                             <AuthenticatedBuktiPreview url={url} alt={title} />
                         </div>
-                        <div className="admin-modal-footer">
+                        <div
+                            className="admin-modal-footer"
+                            style={{
+                                display: 'flex',
+                                justifyContent: 'flex-end',
+                                padding: '12px 20px',
+                                borderTop: '1px solid #e2e8f0',
+                            }}
+                        >
                             <button
                                 type="button"
                                 className="btn-outline-cancel"
                                 onClick={handleClose}
+                                style={{
+                                    padding: '8px 16px',
+                                    borderRadius: '8px',
+                                    border: '1px solid #cbd5e1',
+                                    backgroundColor: '#ffffff',
+                                    color: '#334155',
+                                    fontSize: '13px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                }}
                             >
                                 Tutup
                             </button>

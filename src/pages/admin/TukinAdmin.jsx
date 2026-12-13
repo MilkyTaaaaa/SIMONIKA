@@ -23,6 +23,8 @@ function TukinAdmin() {
     const [periodeLabel, setPeriodeLabel] = useState('');
     const [bulan, setBulan] = useState(() => todayIso().slice(0, 7));
     const [isLocked, setIsLocked] = useState(false);
+    const [lockedAt, setLockedAt] = useState(null);
+    const [hasStaleSnapshot, setHasStaleSnapshot] = useState(false);
     const [lockConfirmAction, setLockConfirmAction] = useState(null); // 'lock' | 'unlock' | null
     const [lockSubmitting, setLockSubmitting] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
@@ -44,6 +46,8 @@ function TukinAdmin() {
             setRows(res?.data ?? []);
             setPeriodeLabel(res?.periodeLabel || bulan);
             setIsLocked(Boolean(res?.isLocked));
+            setLockedAt(res?.lockedAt || null);
+            setHasStaleSnapshot(Boolean(res?.hasStaleSnapshot));
             if (res?.konfigurasi) {
                 setBobotPresensi(res.konfigurasi.bobot_presensi ?? 30);
                 setBobotKinerja(res.konfigurasi.bobot_kinerja ?? 70);
@@ -237,6 +241,14 @@ function TukinAdmin() {
 
                 {!loading && !error && (
                     <>
+                        {hasStaleSnapshot && (
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 16px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '12.5px', lineHeight: 1.5 }}>
+                                <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+                                <div>
+                                    <strong>Snapshot TUKIN Terkunci Belum Memuat Data Terbaru:</strong> Periode <strong>{periodeLabel || bulan}</strong> telah dikunci{lockedAt ? ` pada ${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(lockedAt))} WIB` : ''}, namun setelah penguncian terdapat laporan kegiatan atau presensi baru. Tabel di bawah menampilkan pratinjau langsung (<em>live</em>), sedangkan <strong>Export PDF Rekomendasi TUKIN</strong> masih mengambil snapshot terkunci. Klik <strong>Buka Kunci</strong> (dan kunci ulang setelah periode selesai) agar data sinkron.
+                                </div>
+                            </div>
+                        )}
                         <div className="admin-grid-2">
                             <div className="admin-section-card" style={{ gap: '14px' }}>
                                 <div>

@@ -191,6 +191,11 @@ function DashboardPamong() {
                             <div style={{ width: '100%', height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
                                 <div style={{ width: `${Math.min(100, kinerja?.capaianPersen ?? 0)}%`, height: '100%', background: '#008eaa', borderRadius: '999px', transition: 'width 0.3s ease' }} />
                             </div>
+                            {kinerja?.isSnapshotOutdated && (
+                                <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '12px', lineHeight: 1.5 }}>
+                                    <strong>Info Penguncian TUKIN:</strong> Snapshot TUKIN periode ini telah dikunci lebih awal (realisasi tercatat di snapshot: <strong>{kinerja.realisasiTukin}</strong> kegiatan), sedangkan laporan terkirim aktual Anda saat ini <strong>{kinerja.realisasi}</strong> kegiatan. Hubungi Admin untuk membuka kunci &amp; mengunci ulang TUKIN.
+                                </div>
+                            )}
                         </div>
 
                         {/* Bottom 2 Columns Grid */}
