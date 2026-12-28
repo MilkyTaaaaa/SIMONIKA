@@ -1,5 +1,5 @@
-// Konfigurasi API SIMONIKA — terhubung ke backend produksi Railway.
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://simonika-production.up.railway.app/api';
+// Konfigurasi API SIMONIKA — terhubung ke backend produksi Hostinger.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://api.simonika.id/api';
 
 export const USE_MOCK_PRESENSI = false;
 export const MOCK_MODULES = [];
